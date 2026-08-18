@@ -54,9 +54,32 @@ export const SERVER_TYPESHED = 'file:///typeshed';
  */
 const LIB_DIR = 'lib';
 
+/**
+ * `recommended` and `all` are basedpyright's own tiers above `strict` and are
+ * deliberately absent: they report `Any` and unknown types, which our stubs are
+ * full of, so they bury a learner's mistakes in noise about our files.
+ */
+export type TypeCheckingMode = 'off' | 'basic' | 'standard' | 'strict';
+
+const MODES: readonly TypeCheckingMode[] = ['off', 'basic', 'standard', 'strict'];
+
+/**
+ * Not the engine's, which is `recommended`: stricter than `strict`, and a wall of
+ * red on the first file a beginner opens.
+ */
+export const DEFAULT_TYPE_CHECKING_MODE: TypeCheckingMode = 'basic';
+
+/** An unrecognised value must not reach the engine, which would fall back to its own. */
+export function resolveTypeCheckingMode(configured: string | undefined): TypeCheckingMode {
+	return MODES.includes(configured as TypeCheckingMode)
+		? (configured as TypeCheckingMode)
+		: DEFAULT_TYPE_CHECKING_MODE;
+}
+
 /** What the engine is told, derived from the `micropython-lsp.*` settings. */
 export interface UserSettings {
 	readonly logLevel: string;
+	readonly typeCheckingMode: TypeCheckingMode;
 	/** From `micropython-lsp.target`, so it is fixed for a session: a change restarts. */
 	readonly typeshed: string;
 	/** The workspace root as the engine sees it, a POSIX path in its filesystem. */
@@ -75,6 +98,7 @@ export function serverSettings(section: string | null | undefined, user: UserSet
 			typeshedPaths: [user.typeshed],
 			// Sent whether or not it exists: a missing path resolves nothing anyway.
 			extraPaths: [`${user.root}/${LIB_DIR}`],
+			typeCheckingMode: user.typeCheckingMode,
 			logLevel: user.logLevel,
 			// Everything a target ships is a stub with no source behind it, which
 			// is exactly what this rule complains about. Leaving it on puts a

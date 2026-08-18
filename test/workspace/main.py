@@ -32,9 +32,10 @@ counter = Counter(start=10)
 counter.increment()  # `.` after `counter` should offer `increment` and `value`
 
 # 3. TYPE ERROR: works today.
-#    Expect a squiggle here saying `int` is not `str` (reportArgumentType).
-#    A second one about the unused result comes from the engine's default
-#    strictness and should disappear once the type checking mode is set.
+#    Expect exactly one squiggle here, saying `int` is not `str`
+#    (reportArgumentType). A second one about the unused result appears if the
+#    type checking mode is not reaching the engine, which defaults it to a tier
+#    above strict. Two squiggles here is that failure, not a stricter setting.
 greet(42)
 
 # 4. DEVICE STUBS: needs the `microbit` target, and is red on every other one.
@@ -92,12 +93,17 @@ import wifi
 pin = board.GP0  # red unless the target is an RP2040 board
 
 # 9. COMPILED LIBRARY: green on every target, and it comes from `lib/`, not a board.
-#    `lib/neopixel.mpy` is bytecode, which carries nothing a parser can read, so
-#    the import is only resolvable because an opaque stub is synthesised for it.
-#    The member is `Any` rather than a real type, and that is the honest answer:
-#    installing the `-py-` bundle instead is what buys real completion. An *empty*
-#    stub would resolve the import and then put an error under every member, so a
-#    red line here means the stub lost its `__getattr__`.
-import neopixel
+#    `lib/adafruit_ssd1306.mpy` is bytecode, which carries nothing a parser can
+#    read, so the import is only resolvable because an opaque stub is synthesised
+#    for it. The member is `Any` rather than a real type, and that is the honest
+#    answer: installing the library as `.py` source is what buys real completion.
+#    An *empty* stub would resolve the import and then put an error under every
+#    member, so a red line here means the stub lost its `__getattr__`.
+#
+#    The name matters. No board's stubs define `adafruit_ssd1306`, so nothing but
+#    the synthesised stub can answer for it. A name a board ships (`neopixel` is
+#    in 14 of our layers) would resolve from the typeshed root instead, which is
+#    searched first, and this block would pass green with the feature deleted.
+import adafruit_ssd1306
 
-pixel_type = neopixel.NeoPixel
+display_type = adafruit_ssd1306.SSD1306_I2C

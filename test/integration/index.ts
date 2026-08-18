@@ -179,6 +179,7 @@ export async function run(): Promise<void> {
 	await checkOpenFileIsImportable(client, root);
 	await checkOpenFileDiagnostics(root);
 	await checkCompiledLibraries(root);
+	await checkTypeCheckingMode(root);
 
 	// Everything is mirrored under the server root, which is what the extension
 	// reports as its workspace folder and therefore what the mirror will use.
@@ -241,13 +242,59 @@ export async function run(): Promise<void> {
 }
 
 /**
+ * The strictness default is applied, and a change to it is live.
+ *
+ * `strict` is asserted first because it is the only half that can be proved by
+ * something appearing; "clean" is true of an unanalysed file too.
+ */
+async function checkTypeCheckingMode(root: vscode.Uri): Promise<void> {
+	const probe = vscode.Uri.joinPath(root, 'gate_strictness.py');
+	const source = 'def f(x):\n    return x\n';
+	try {
+		await vscode.workspace.fs.writeFile(probe, new TextEncoder().encode(source));
+	} catch (error) {
+		record('NOTE: strictness not exercised here', true,
+			`the harness mount is read-only (${oneLine(String(error))}); the manual check covers it`);
+		return;
+	}
+
+	const doc = await vscode.workspace.openTextDocument(probe);
+	const editor = await vscode.window.showTextDocument(doc);
+	const untyped = async () =>
+		vscode.languages.getDiagnostics(probe).filter((d) => /Unknown|MissingParameterType/.test(ruleOf(d)));
+
+	try {
+		// Positive evidence, and the settle for the assertion after it: an
+		// unannotated parameter is reported at `strict` and at no lower tier.
+		await setTypeCheckingMode('strict');
+		const strict = await waitFor(untyped, (found) => found.length > 0, 30_000);
+		record('a stricter mode applies without a restart', (strict ?? []).length > 0,
+			`def f(x) under strict: ${problems(strict) || 'still clean, so the setting never reached the engine'}`);
+
+		// Back to the shipped default, on the same file and the same session. The
+		// engine has just shown it reports these, so their going away means it.
+		await setTypeCheckingMode(undefined);
+		const clean = await waitFor(untyped, (found) => found.length === 0, 30_000);
+		record('the default strictness leaves an unannotated parameter alone', (clean ?? []).length === 0,
+			`def f(x) under the default: ${problems(clean) || 'no problems'}`);
+	} finally {
+		// The reset is inside the try as an assertion and repeated here for the
+		// throwing path. Closing the editor matters: a document whose file is gone
+		// still counts as editor-owned to every later session's mirror.
+		await setTypeCheckingMode(undefined);
+		await waitFor(untyped, (found) => found.length === 0, 30_000);
+		await vscode.window.showTextDocument(editor.document, { preview: true });
+		await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+		await vscode.workspace.fs.delete(probe).then(undefined, () => {});
+	}
+}
+
+/**
  * A `.mpy` library resolves, and resolves to something usable.
  *
- * Only the real engine can see this. An empty stub also makes the import
- * resolve, and then errors on every member instead, so both halves are one
- * assertion here: `unresolved` counts missing-import and attribute rules alike.
- * `neopixel` is in no board's stubs and no workspace `.py`, so nothing but the
- * synthesised stub can answer for it.
+ * Only the real engine can see this: an empty stub also makes the import
+ * resolve, and errors on every member instead, which `unresolved` catches
+ * because it counts attribute rules as well as missing-import ones.
  */
 async function checkCompiledLibraries(root: vscode.Uri): Promise<void> {
 	const bench = await openImports(root);
@@ -255,17 +302,17 @@ async function checkCompiledLibraries(root: vscode.Uri): Promise<void> {
 	// The hover first, and it is what settles the two below: "no problem on this
 	// line" is briefly true of every line before the first analysis lands, so
 	// waiting on the absence of a diagnostic can pass against a dead server.
-	const hover = await waitFor(() => bench.hoverOn(NEOPIXEL_MEMBER, 'NeoPixel'), typesAsAny, 30_000);
+	const hover = await waitFor(() => bench.hoverOn(COMPILED_MEMBER, 'SSD1306_I2C'), typesAsAny, 30_000);
 	record('a compiled library types as Any, not Unknown', typesAsAny(hover),
-		`hover on neopixel.NeoPixel: ${oneLine(hover)}`);
+		`hover on adafruit_ssd1306.SSD1306_I2C: ${oneLine(hover)}`);
 
-	const onImport = await bench.unresolved(NEOPIXEL);
+	const onImport = await bench.unresolved(COMPILED);
 	record('a compiled library in lib/ resolves', onImport.length === 0,
-		`${NEOPIXEL}: ${problems(onImport) || 'no problems'}`);
+		`${COMPILED}: ${problems(onImport) || 'no problems'}`);
 
-	const onMember = await bench.unresolved(NEOPIXEL_MEMBER);
+	const onMember = await bench.unresolved(COMPILED_MEMBER);
 	record('and its members are untyped rather than errors', onMember.length === 0,
-		`${NEOPIXEL_MEMBER}: ${problems(onMember) || 'no problems'}`);
+		`${COMPILED_MEMBER}: ${problems(onMember) || 'no problems'}`);
 }
 
 /**
@@ -789,8 +836,9 @@ const SHED_PROBE = 'sys.print_exception(';
 const BOARD = 'import board';
 const WIFI = 'import wifi';
 const PIN = 'pin = board.';
-const NEOPIXEL = 'import neopixel';
-const NEOPIXEL_MEMBER = 'pixel_type = neopixel.';
+/** No catalogue layer defines this, so only the synthesised stub can answer for it. */
+const COMPILED = 'import adafruit_ssd1306';
+const COMPILED_MEMBER = 'display_type = adafruit_ssd1306.';
 
 /**
  * A pin on the Pico W that is written nowhere in the bench, so only the board's
@@ -867,6 +915,11 @@ const problems = (found: readonly vscode.Diagnostic[] | undefined) =>
 /** Global, not Workspace: the web harness mounts the workspace read-only. */
 const setTarget = (id: string | undefined) =>
 	vscode.workspace.getConfiguration('micropython-lsp').update('target', id, vscode.ConfigurationTarget.Global);
+
+const setTypeCheckingMode = (mode: string | undefined) =>
+	vscode.workspace
+		.getConfiguration('micropython-lsp')
+		.update('typeCheckingMode', mode, vscode.ConfigurationTarget.Global);
 
 /** Hover at a position given as line and character, flattened to text. */
 const hoverAt = (uri: vscode.Uri, line: number, character: number) =>
@@ -1119,8 +1172,8 @@ async function checkOpenFileIsImportable(client: any, root: vscode.Uri): Promise
  * `greet(42)` passes an `int` where a `str` is wanted, so `reportArgumentType`
  * is proof the engine really checked types rather than merely reporting the
  * unresolved imports further down. Rule ids are stable identifiers; the prose
- * and the severities around them are not, and the type checking mode still to be
- * set will change how many of the other eight problems survive.
+ * and the severities around them are not, and `typeCheckingMode` decides how
+ * many of the other problems survive.
  */
 async function checkOpenFileDiagnostics(root: vscode.Uri): Promise<void> {
 	const mainUri = vscode.Uri.joinPath(root, 'main.py');

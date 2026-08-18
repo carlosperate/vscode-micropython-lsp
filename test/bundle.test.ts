@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 // @ts-expect-error -- plain .mjs config, no types
 import { build, getBuildTargets, PYRIGHT_WORKER } from '../config/esbuild.config.mjs';
 import { LOAD_ENGINE } from '../client/src/engine-host';
+import { DEFAULT_TYPE_CHECKING_MODE, resolveTypeCheckingMode } from '../client/src/settings';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(here, '..');
@@ -128,6 +129,19 @@ describe('extension bundles', () => {
 		// The default has to be one of the options, or every new user starts on a
 		// value the dropdown says is invalid.
 		expect(setting.enum).toContain(setting.default);
+	});
+
+	// The same drift, hand-written on both sides this time. A mode offered in the
+	// dropdown but absent from `MODES` is silently rewritten to the default, so
+	// the setting reads as broken with nothing reporting it.
+	it('keeps the strictness dropdown in step with the modes the code accepts', async () => {
+		const manifest = JSON.parse(await readFile(path.join(projectRoot, 'package.json'), 'utf8'));
+		const setting = manifest.contributes.configuration.properties['micropython-lsp.typeCheckingMode'];
+
+		for (const mode of setting.enum) expect(resolveTypeCheckingMode(mode)).toBe(mode);
+		expect(setting.default).toBe(DEFAULT_TYPE_CHECKING_MODE);
+		expect(setting.enum).toContain(setting.default);
+		expect(setting.enumDescriptions).toHaveLength(setting.enum.length);
 	});
 });
 

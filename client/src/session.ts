@@ -1,9 +1,16 @@
 import { commands, Disposable, OutputChannel, Uri, window, workspace, WorkspaceFolder } from 'vscode';
-import { CloseAction, ErrorAction, ErrorHandler, LanguageClientOptions, Trace } from 'vscode-languageclient';
+import {
+	CloseAction,
+	DidChangeConfigurationNotification,
+	ErrorAction,
+	ErrorHandler,
+	LanguageClientOptions,
+	Trace,
+} from 'vscode-languageclient';
 import { LanguageClient } from 'vscode-languageclient/browser';
 
 import { bytecodeStubs } from './bytecode';
-import { PRODUCT, readLogLevel, readTarget } from './config';
+import { ENGINE_SECTIONS, PRODUCT, readLogLevel, readTarget, readTypeCheckingMode } from './config';
 import { createClientSink, createMirror, type Mirror, scanFolder } from './fs-bridge';
 import { Heartbeat, startHeartbeat } from './heartbeat';
 import { logger } from './log';
@@ -54,6 +61,7 @@ export class AnalysisSession {
 	private mirror: Mirror | undefined;
 	private folders: Disposable | undefined;
 	private traceListener: Disposable | undefined;
+	private configListener: Disposable | undefined;
 	/** The root the live session was built for, to spot a change that matters. */
 	private root: string | undefined;
 	/** The `micropython-lsp.target` this session was built for, same purpose. */
@@ -154,6 +162,7 @@ export class AnalysisSession {
 		}
 
 		this.traceListener = followTraceLevel(client);
+		this.configListener = followConfiguration(client);
 
 		// After the start, or a session that never ran spends the one-time notice.
 		reportCompiledLibraries(scan.bytecode.length, Object.keys(compiledStubs).length);
@@ -178,6 +187,8 @@ export class AnalysisSession {
 		this.heartbeat = undefined;
 		this.traceListener?.dispose();
 		this.traceListener = undefined;
+		this.configListener?.dispose();
+		this.configListener = undefined;
 		// Before the client goes: a push landing on a stopped client throws, and a
 		// seed still walking would otherwise write into the worker that replaced it.
 		this.mirror?.dispose();
@@ -334,7 +345,12 @@ export class AnalysisSession {
 					// without a rebind.
 					configuration: (params) =>
 						params.items.map((item) =>
-							serverSettings(item.section, { logLevel: readLogLevel(), typeshed, root: rootPath })
+							serverSettings(item.section, {
+								logLevel: readLogLevel(),
+								typeCheckingMode: readTypeCheckingMode(),
+								typeshed,
+								root: rootPath,
+							})
 						),
 				},
 			},
@@ -396,7 +412,8 @@ function reportCompiledLibraries(found: number, stubbed: number): void {
 	void showOnce(
 		'bytecode',
 		'Compiled .mpy libraries carry no type information, so they resolve but complete with nothing. ' +
-			'Install the "-py-" build of the library bundle and reload the window for full completion.'
+			'Replace them with the .py source of the same library, then reload the window, for full ' +
+			'completion. On CircuitPython that is the "-py-" build of the Adafruit bundle.'
 	).catch((error) => logger.trace(`could not show the bytecode notice: ${String(error)}`));
 }
 
@@ -435,6 +452,25 @@ function followTraceLevel(client: LanguageClient): Disposable {
 			.catch((error) => logger.warn(`could not update the trace level: ${String(error)}`));
 	apply();
 	return workspace.onDidChangeConfiguration(apply);
+}
+
+/**
+ * Ask the engine to re-read its settings, which it does only when told.
+ *
+ * `settings: null` on purpose: the engine takes `settings` as its
+ * `defaultClientConfig` when truthy, so ours would become its fallback config.
+ * Null leaves it to pull through the middleware. See `CLAUDE.md`.
+ */
+function followConfiguration(client: LanguageClient): Disposable {
+	return workspace.onDidChangeConfiguration((event) => {
+		// Only what the engine actually pulls. `enable` and `target` also land
+		// here, and both are already tearing this session down, so notifying on
+		// them races the stop and warns about a client that is meant to be going.
+		if (!ENGINE_SECTIONS.some((section) => event.affectsConfiguration(section))) return;
+		client
+			.sendNotification(DidChangeConfigurationNotification.type, { settings: null })
+			.catch((error) => logger.warn(`could not tell the server its settings changed: ${String(error)}`));
+	});
 }
 
 /**

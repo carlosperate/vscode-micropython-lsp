@@ -1,13 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { SERVER_TYPESHED, serverSettings } from '../client/src/settings';
+import {
+	DEFAULT_TYPE_CHECKING_MODE,
+	resolveTypeCheckingMode,
+	SERVER_TYPESHED,
+	serverSettings,
+} from '../client/src/settings';
 import { TARGET_TYPESHED_URI } from '../client/src/target';
 
 // The engine asks for sections named after the extension it was built for, and
 // answering out of VS Code's settings would mean contributing those names.
 // Every case here is a setting that must not cross between the two extensions.
 describe('serverSettings', () => {
-	const user = { logLevel: 'information', typeshed: SERVER_TYPESHED, root: '/workspace' };
+	const user = {
+		logLevel: 'information',
+		typeCheckingMode: DEFAULT_TYPE_CHECKING_MODE,
+		typeshed: SERVER_TYPESHED,
+		root: '/workspace',
+	};
 
 	it('answers the analysis section with exactly the keys the engine should see', () => {
 		// `toEqual`, not `toMatchObject`: an extra key here is the cross-extension
@@ -19,8 +29,27 @@ describe('serverSettings', () => {
 		expect(serverSettings('basedpyright.analysis', user)).toEqual({
 			typeshedPaths: [SERVER_TYPESHED],
 			extraPaths: ['/workspace/lib'],
+			typeCheckingMode: 'basic',
 			logLevel: 'information',
 			diagnosticSeverityOverrides: { reportMissingModuleSource: 'none' },
+		});
+	});
+
+	it('never sends a mode the user invented', () => {
+		// The engine falls back to its own `recommended` for anything it does not
+		// recognise, which is the wall of red this setting exists to prevent, so an
+		// unreadable value has to become the default here rather than travel.
+		expect(resolveTypeCheckingMode('striiict')).toBe(DEFAULT_TYPE_CHECKING_MODE);
+		expect(resolveTypeCheckingMode(undefined)).toBe(DEFAULT_TYPE_CHECKING_MODE);
+		expect(resolveTypeCheckingMode('')).toBe(DEFAULT_TYPE_CHECKING_MODE);
+		// basedpyright's own tiers above `strict`, which we deliberately do not offer.
+		expect(resolveTypeCheckingMode('recommended')).toBe(DEFAULT_TYPE_CHECKING_MODE);
+		expect(resolveTypeCheckingMode('all')).toBe(DEFAULT_TYPE_CHECKING_MODE);
+	});
+
+	it('passes a mode the user did choose', () => {
+		expect(serverSettings('basedpyright.analysis', { ...user, typeCheckingMode: 'strict' })).toMatchObject({
+			typeCheckingMode: 'strict',
 		});
 	});
 

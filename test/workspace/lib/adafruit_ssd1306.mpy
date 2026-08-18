@@ -1,4 +1,4 @@
-Stands in for compiled MicroPython bytecode, and is deliberately not any.
+Stands in for a circup-installed compiled library, and is deliberately not one.
 
 Nothing reads a byte of this file: pyright cannot parse `.mpy` at all, which is
 the whole point of the block that imports it. Only the name matters, so real

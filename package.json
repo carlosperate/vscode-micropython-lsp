@@ -2039,6 +2039,25 @@
 					],
 					"order": 2
 				},
+				"micropython-lsp.typeCheckingMode": {
+					"type": "string",
+					"enum": [
+						"off",
+						"basic",
+						"standard",
+						"strict"
+					],
+					"enumDescriptions": [
+						"No type checking. Autocomplete, hover and go to definition still work.",
+						"Reports real mistakes, such as passing a number where a string is expected.",
+						"Adds the checks a general Python project would expect.",
+						"Reports everything, including missing type annotations in your own code. Device stubs are not annotated everywhere, so expect some of this to be about the stubs rather than your code."
+					],
+					"default": "basic",
+					"scope": "window",
+					"description": "How strictly your code is type checked. Applies immediately, with no reload.",
+					"order": 3
+				},
 				"micropython-lsp.logLevel": {
 					"type": "string",
 					"enum": [
@@ -2050,14 +2069,14 @@
 					"default": "information",
 					"scope": "window",
 					"description": "How much this extension and the language server it bundles write to the 'MicroPython & CircuitPython IntelliSense' output channel. 'trace' adds worker startup, LSP message traffic, and the server's most detailed analysis logging.",
-					"order": 3
+					"order": 4
 				},
 				"micropython-lsp.mirrorLogsToConsole": {
 					"type": "boolean",
 					"default": false,
 					"scope": "window",
 					"description": "Developer/debugging setting. Also print the 'MicroPython & CircuitPython IntelliSense' output channel to the developer console. Logging level defined by micropython-lsp.logLevel.",
-					"order": 4
+					"order": 5
 				}
 			}
 		}

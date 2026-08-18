@@ -41,8 +41,9 @@ describe('bytecodeStubs', () => {
 	});
 
 	it('stubs a compiled library whose name collides only outside lib/', () => {
-		// Same stem, different folder, so it is a different module and the user's
-		// own file is not the source of the compiled one.
+		// Both are the module `ssd1306` and the execution root wins, so this stub is
+		// dead weight rather than a shadow. Kept because the device resolves the same
+		// way: `sys.path` is `['', '/lib']`, and the root file is what runs.
 		expect(Object.keys(bytecodeStubs(scan(['lib/ssd1306.mpy'], ['ssd1306.py']), '/workspace'))).toEqual([
 			'/workspace/lib/ssd1306.pyi',
 		]);
