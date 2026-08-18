@@ -22,6 +22,8 @@ export type ReadDirectory = (relativePath: string) => Promise<readonly DirEntry[
 export interface WorkspaceScan {
 	/** Relative POSIX paths, sorted, so a rescan can be diffed against the last one. */
 	readonly files: string[];
+	/** Compiled libraries, same shape. Never mirrored: there is nothing in them to read. */
+	readonly bytecode: string[];
 	/** Directories that could not be read. The caller logs them; the mirror carries on. */
 	readonly unreadable: string[];
 }
@@ -37,11 +39,15 @@ export interface WorkspaceScan {
  */
 const SOURCE = /\.pyi?$/;
 
+/** Frozen bytecode. Collected to be reported and stubbed, never to be read. */
+const BYTECODE = /\.mpy$/;
+
 /** Big, never source, and `.venv` in particular would drag a whole CPython stdlib in. */
 const SKIP_DIRECTORIES = new Set(['__pycache__', 'node_modules', '.venv', '.vscode', '.git', '.hg', '.svn']);
 
 export async function scanWorkspace(readDirectory: ReadDirectory): Promise<WorkspaceScan> {
 	const files: string[] = [];
+	const bytecode: string[] = [];
 	const unreadable: string[] = [];
 
 	const walk = async (dir: string): Promise<void> => {
@@ -57,10 +63,13 @@ export async function scanWorkspace(readDirectory: ReadDirectory): Promise<Works
 			if (name.startsWith('.') || SKIP_DIRECTORIES.has(name)) continue;
 			const path = dir ? `${dir}/${name}` : name;
 			if (type & DIRECTORY) await walk(path);
-			else if (type & FILE && SOURCE.test(name)) files.push(path);
+			else if (type & FILE) {
+				if (SOURCE.test(name)) files.push(path);
+				else if (BYTECODE.test(name)) bytecode.push(path);
+			}
 		}
 	};
 
 	await walk('');
-	return { files: files.sort(), unreadable };
+	return { files: files.sort(), bytecode: bytecode.sort(), unreadable };
 }

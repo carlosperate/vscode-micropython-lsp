@@ -7,7 +7,7 @@ import { TARGET_TYPESHED_URI } from '../client/src/target';
 // answering out of VS Code's settings would mean contributing those names.
 // Every case here is a setting that must not cross between the two extensions.
 describe('serverSettings', () => {
-	const user = { logLevel: 'information', typeshed: SERVER_TYPESHED };
+	const user = { logLevel: 'information', typeshed: SERVER_TYPESHED, root: '/workspace' };
 
 	it('answers the analysis section with exactly the keys the engine should see', () => {
 		// `toEqual`, not `toMatchObject`: an extra key here is the cross-extension
@@ -15,8 +15,10 @@ describe('serverSettings', () => {
 		// `typeshedPaths` is load-bearing on its own; without it nothing resolves,
 		// `builtins` included. `reportMissingModuleSource` is silenced because a
 		// target is stubs and nothing else, so it would fire on every device import.
+		// `extraPaths` carries `lib/`, which both firmwares import from by bare name.
 		expect(serverSettings('basedpyright.analysis', user)).toEqual({
 			typeshedPaths: [SERVER_TYPESHED],
+			extraPaths: ['/workspace/lib'],
 			logLevel: 'information',
 			diagnosticSeverityOverrides: { reportMissingModuleSource: 'none' },
 		});

@@ -2,7 +2,7 @@ import { Disposable, RelativePattern, Uri, workspace, WorkspaceFolder } from 'vs
 import { LanguageClient } from 'vscode-languageclient/browser';
 
 import type { Logger } from './log-level';
-import { scanWorkspace } from './scan';
+import { scanWorkspace, type WorkspaceScan } from './scan';
 import type { UriMap } from './uri-map';
 
 /**
@@ -16,6 +16,18 @@ import type { UriMap } from './uri-map';
 
 /** Coalesces the burst of events one save, or one git operation, produces. */
 const DEBOUNCE_MS = 150;
+
+/**
+ * Everything one workspace folder contributes, source and bytecode alike.
+ *
+ * The mirror seeds the source; the compiled libraries are read before the client
+ * starts, since a stub only carries content through `initializationOptions`.
+ */
+export function scanFolder(folder: WorkspaceFolder): Promise<WorkspaceScan> {
+	return scanWorkspace(async (relative) =>
+		workspace.fs.readDirectory(relative ? Uri.joinPath(folder.uri, ...relative.split('/')) : folder.uri)
+	);
+}
 
 /**
  * Where mirrored content goes.
@@ -233,9 +245,7 @@ export function createMirror(options: {
 		async seed(): Promise<void> {
 			if (!folder) return;
 
-			const scan = await scanWorkspace(async (relative) =>
-				workspace.fs.readDirectory(relative ? Uri.joinPath(folder.uri, ...relative.split('/')) : folder.uri)
-			);
+			const scan = await scanFolder(folder);
 			for (const dir of scan.unreadable) log.warn(`mirror: could not read directory "${dir || '.'}"`);
 
 			let seeded = 0;

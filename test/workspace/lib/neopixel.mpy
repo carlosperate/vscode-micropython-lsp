@@ -1,0 +1,5 @@
+Stands in for compiled MicroPython bytecode, and is deliberately not any.
+
+Nothing reads a byte of this file: pyright cannot parse `.mpy` at all, which is
+the whole point of the block that imports it. Only the name matters, so real
+bytecode here would buy nothing and could not be reviewed.

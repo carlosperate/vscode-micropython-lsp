@@ -178,6 +178,7 @@ export async function run(): Promise<void> {
 	await checkWatcher(client, root);
 	await checkOpenFileIsImportable(client, root);
 	await checkOpenFileDiagnostics(root);
+	await checkCompiledLibraries(root);
 
 	// Everything is mirrored under the server root, which is what the extension
 	// reports as its workspace folder and therefore what the mirror will use.
@@ -237,6 +238,34 @@ export async function run(): Promise<void> {
 	}
 	await checkEnableToggle(api, root);
 	summarise();
+}
+
+/**
+ * A `.mpy` library resolves, and resolves to something usable.
+ *
+ * Only the real engine can see this. An empty stub also makes the import
+ * resolve, and then errors on every member instead, so both halves are one
+ * assertion here: `unresolved` counts missing-import and attribute rules alike.
+ * `neopixel` is in no board's stubs and no workspace `.py`, so nothing but the
+ * synthesised stub can answer for it.
+ */
+async function checkCompiledLibraries(root: vscode.Uri): Promise<void> {
+	const bench = await openImports(root);
+
+	// The hover first, and it is what settles the two below: "no problem on this
+	// line" is briefly true of every line before the first analysis lands, so
+	// waiting on the absence of a diagnostic can pass against a dead server.
+	const hover = await waitFor(() => bench.hoverOn(NEOPIXEL_MEMBER, 'NeoPixel'), typesAsAny, 30_000);
+	record('a compiled library types as Any, not Unknown', typesAsAny(hover),
+		`hover on neopixel.NeoPixel: ${oneLine(hover)}`);
+
+	const onImport = await bench.unresolved(NEOPIXEL);
+	record('a compiled library in lib/ resolves', onImport.length === 0,
+		`${NEOPIXEL}: ${problems(onImport) || 'no problems'}`);
+
+	const onMember = await bench.unresolved(NEOPIXEL_MEMBER);
+	record('and its members are untyped rather than errors', onMember.length === 0,
+		`${NEOPIXEL_MEMBER}: ${problems(onMember) || 'no problems'}`);
 }
 
 /**
@@ -760,6 +789,8 @@ const SHED_PROBE = 'sys.print_exception(';
 const BOARD = 'import board';
 const WIFI = 'import wifi';
 const PIN = 'pin = board.';
+const NEOPIXEL = 'import neopixel';
+const NEOPIXEL_MEMBER = 'pixel_type = neopixel.';
 
 /**
  * A pin on the Pico W that is written nowhere in the bench, so only the board's
@@ -773,6 +804,9 @@ const UNWRITTEN_PIN = 'A0';
  * into the typeshed root. `Unknown` is the shape of it not having been.
  */
 const carriesShedType = (hover: string | undefined) => /IOBase_mp/.test(hover ?? '');
+
+/** An opaque stub answers `Any`; an empty one answers `Unknown` and errors beside it. */
+const typesAsAny = (hover: string | undefined) => /:\s*Any\b/.test(hover ?? '');
 
 /**
  * The bench in an editor, and the two questions asked of it below: whether a

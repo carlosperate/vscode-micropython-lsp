@@ -95,11 +95,41 @@ describe('scanWorkspace', () => {
 
 	it('handles an empty workspace', async () => {
 		const scan = await scanWorkspace(reader({ '': [] }));
-		expect(scan).toEqual({ files: [], unreadable: [] });
+		expect(scan).toEqual({ files: [], bytecode: [], unreadable: [] });
 	});
 
 	it('reports an unreadable root rather than throwing', async () => {
 		const scan = await scanWorkspace(reader({}));
-		expect(scan).toEqual({ files: [], unreadable: [''] });
+		expect(scan).toEqual({ files: [], bytecode: [], unreadable: [''] });
+	});
+
+	it('collects compiled libraries separately from source', async () => {
+		// Never mixed into `files`: the mirror reads everything it is given, and
+		// bytecode decodes to nothing a parser can use.
+		const scan = await scanWorkspace(
+			reader({
+				'': [['code.py', FILE], ['lib', DIRECTORY]],
+				lib: [['neopixel.mpy', FILE], ['ssd1306.py', FILE]],
+			})
+		);
+		expect(scan.files).toEqual(['code.py', 'lib/ssd1306.py']);
+		expect(scan.bytecode).toEqual(['lib/neopixel.mpy']);
+	});
+
+	it('finds compiled libraries wherever they are, not only in lib/', async () => {
+		// A `.mpy` at the root is on the device's import path too, and a package of
+		// them is how Adafruit ships one, so neither is a special case here.
+		const scan = await scanWorkspace(
+			reader({
+				'': [['own.mpy', FILE], ['lib', DIRECTORY]],
+				lib: [['adafruit_bus_device', DIRECTORY]],
+				'lib/adafruit_bus_device': [['__init__.mpy', FILE], ['i2c_device.mpy', FILE]],
+			})
+		);
+		expect(scan.bytecode).toEqual([
+			'lib/adafruit_bus_device/__init__.mpy',
+			'lib/adafruit_bus_device/i2c_device.mpy',
+			'own.mpy',
+		]);
 	});
 });

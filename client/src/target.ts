@@ -123,7 +123,7 @@ export async function loadTarget(read: ReadStub, id: string): Promise<Seed> {
 	return { id: target.id, label: target.label, files: composeSeed(layers) };
 }
 
-/** Every failure names its file: 646 targets share these parsers. */
+/** Every failure names its file: every target in the catalogue shares these parsers. */
 async function readAsset<T>(read: ReadStub, path: string, parse: (text: string) => T): Promise<T> {
 	try {
 		return parse(await read(path));

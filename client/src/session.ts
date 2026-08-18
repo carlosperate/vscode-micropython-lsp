@@ -2,13 +2,16 @@ import { commands, Disposable, OutputChannel, Uri, window, workspace, WorkspaceF
 import { CloseAction, ErrorAction, ErrorHandler, LanguageClientOptions, Trace } from 'vscode-languageclient';
 import { LanguageClient } from 'vscode-languageclient/browser';
 
+import { bytecodeStubs } from './bytecode';
 import { PRODUCT, readLogLevel, readTarget } from './config';
-import { createClientSink, createMirror, type Mirror } from './fs-bridge';
+import { createClientSink, createMirror, type Mirror, scanFolder } from './fs-bridge';
 import { Heartbeat, startHeartbeat } from './heartbeat';
 import { logger } from './log';
 import { traceValueFor } from './log-level';
+import { showOnce } from './notice';
 import { ping } from './ping';
 import { DEFAULT_RESTART_POLICY, decideRestart, RestartPolicy } from './restart-policy';
+import { type WorkspaceScan } from './scan';
 import { serverSettings, SERVER_TYPESHED } from './settings';
 import { loadTarget, type ReadStub, type Seed, TARGET_TYPESHED_URI } from './target';
 import { createUriMap, SERVER_ROOT, type UriMap } from './uri-map';
@@ -122,12 +125,14 @@ export class AnalysisSession {
 		// After the worker, so fetching the engine overlaps reading the assets, and
 		// per start, because the seed is only readable at `initialize`: a target
 		// changed mid-session is a new session, never a reconfigured server.
-		const seed = await this.loadSeed();
+		// Compiled libraries are found alongside, since they are seeded the same way.
+		const [seed, scan] = await Promise.all([this.loadSeed(), this.scanCompiledLibraries()]);
 
 		// Rebuilt per start, so a restart picks up a workspace root that moved.
 		this.root = this.workspaceRoot();
 		const uris = createUriMap(this.root);
-		const options = this.clientOptions(uris, seed);
+		const compiledStubs = bytecodeStubs(scan, rootPathOf(uris));
+		const options = this.clientOptions(uris, seed, compiledStubs);
 		const client = new LanguageClient(CLIENT_ID, PRODUCT, options, this.workers.worker);
 		this.client = client;
 
@@ -149,6 +154,9 @@ export class AnalysisSession {
 		}
 
 		this.traceListener = followTraceLevel(client);
+
+		// After the start, or a session that never ran spends the one-time notice.
+		reportCompiledLibraries(scan.bytecode.length, Object.keys(compiledStubs).length);
 
 		// A fresh worker starts with an empty filesystem, so every start re-seeds.
 		// Not awaited: a large workspace must not hold up activation, and open
@@ -275,11 +283,31 @@ export class AnalysisSession {
 		}
 	}
 
-	private clientOptions(uris: UriMap, seed: Seed | undefined): LanguageClientOptions {
+	/**
+	 * Its own walk, not the mirror's: that one is taken after the mirror's watcher
+	 * is up, which is what makes it miss nothing, while this has to be in hand
+	 * before `initialize`. Listings only, and it overlaps the engine fetch.
+	 */
+	private async scanCompiledLibraries(): Promise<WorkspaceScan> {
+		const folder = workspace.workspaceFolders?.[0];
+		try {
+			if (folder) return await scanFolder(folder);
+		} catch (error) {
+			logger.trace(`could not scan for compiled libraries: ${String(error)}`);
+		}
+		return { files: [], bytecode: [], unreadable: [] };
+	}
+
+	private clientOptions(
+		uris: UriMap,
+		seed: Seed | undefined,
+		compiledStubs: Record<string, string>
+	): LanguageClientOptions {
 		// One root or the other, never both. The engine resolves the stdlib from a
 		// single typeshed, so this value alone decides whether the user is offered
 		// their board's modules or desktop CPython's.
 		const typeshed = seed ? TARGET_TYPESHED_URI : SERVER_TYPESHED;
+		const rootPath = rootPathOf(uris);
 		return {
 			documentSelector: [{ language: 'python' }],
 			// Mirrored, not the real channel. The trace stream needs no separate
@@ -302,9 +330,12 @@ export class AnalysisSession {
 			middleware: {
 				workspace: {
 					// The level is read per request so a change applies without a
-					// restart; the typeshed root is captured, because it cannot.
+					// restart; the roots are captured, because neither can change
+					// without a rebind.
 					configuration: (params) =>
-						params.items.map((item) => serverSettings(item.section, { logLevel: readLogLevel(), typeshed })),
+						params.items.map((item) =>
+							serverSettings(item.section, { logLevel: readLogLevel(), typeshed, root: rootPath })
+						),
 				},
 			},
 			// The only channel stubs have. The server destructures `files`
@@ -316,8 +347,11 @@ export class AnalysisSession {
 			// filesystem. Without it the engine tells the user "File or directory
 			// /workspace does not exist" whenever the mirror has nothing to seed,
 			// which is any workspace whose Python files are all open in editors.
+			//
+			// The compiled libraries' stubs ride the same channel because they have
+			// to: seeding one later gives a permanently empty module.
 			initializationOptions: {
-				files: { ...seed?.files, [`${Uri.parse(uris.serverRoot).path}/.keep`]: '' },
+				files: { ...seed?.files, ...compiledStubs, [`${rootPath}/.keep`]: '' },
 			},
 		};
 	}
@@ -347,6 +381,23 @@ export class AnalysisSession {
 		this.queue = result.catch(() => {});
 		return result;
 	}
+}
+
+/**
+ * Said once and never again, because it is a nudge and not a fault. `stubbed`
+ * rather than `found`: a `.mpy` beside its own source completes normally.
+ * The reload is not optional advice, see `bytecode.ts`.
+ */
+function reportCompiledLibraries(found: number, stubbed: number): void {
+	if (found === 0) return;
+	logger.info(`compiled libraries: ${found} found, ${stubbed} stubbed as untyped`);
+	if (stubbed === 0) return;
+
+	void showOnce(
+		'bytecode',
+		'Compiled .mpy libraries carry no type information, so they resolve but complete with nothing. ' +
+			'Install the "-py-" build of the library bundle and reload the window for full completion.'
+	).catch((error) => logger.trace(`could not show the bytecode notice: ${String(error)}`));
 }
 
 /**
@@ -405,5 +456,8 @@ function serverWorkspaceFolder(uris: UriMap): WorkspaceFolder {
 	const name = workspace.workspaceFolders?.[0]?.name ?? 'micropython-lsp';
 	return { uri: Uri.parse(uris.serverRoot), name, index: 0 };
 }
+
+/** Everything seeded is keyed on this, so it is derived once and never twice. */
+const rootPathOf = (uris: UriMap) => Uri.parse(uris.serverRoot).path;
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

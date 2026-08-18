@@ -13,5 +13,3 @@ tsconfig.json
 **/*.ts
 node_modules/**
 package-lock.json
-dev.md
-CLAUDE.md

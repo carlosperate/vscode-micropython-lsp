@@ -2,6 +2,7 @@ import { ExtensionContext, ProgressLocation, Uri, window, workspace } from 'vsco
 
 import { ENABLE_SECTION, isEnabled, PRODUCT, readTarget, TARGET_SECTION } from './config';
 import { clientChannel, initLogging, logger } from './log';
+import { initNotices } from './notice';
 import { AnalysisSession } from './session';
 import { type ReadStub } from './target';
 import { createTargetUi } from './target-ui';
@@ -18,6 +19,7 @@ let queue: Promise<unknown> = Promise.resolve();
 
 export async function activate(context: ExtensionContext) {
 	initLogging(context);
+	initNotices(context);
 	engineUrls = {
 		host: Uri.joinPath(context.extensionUri, 'client/dist/engineWorkerMain.js').toString(true),
 		engine: Uri.joinPath(context.extensionUri, 'assets/pyright.worker.js').toString(true),

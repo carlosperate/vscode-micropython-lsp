@@ -48,11 +48,19 @@
  */
 export const SERVER_TYPESHED = 'file:///typeshed';
 
+/**
+ * Where both firmwares install libraries: `/lib` is on the device's own
+ * `sys.path`, so `lib/foo.py` imports as `foo` there and has to here.
+ */
+const LIB_DIR = 'lib';
+
 /** What the engine is told, derived from the `micropython-lsp.*` settings. */
 export interface UserSettings {
 	readonly logLevel: string;
 	/** From `micropython-lsp.target`, so it is fixed for a session: a change restarts. */
 	readonly typeshed: string;
+	/** The workspace root as the engine sees it, a POSIX path in its filesystem. */
+	readonly root: string;
 }
 
 /**
@@ -65,6 +73,8 @@ export function serverSettings(section: string | null | undefined, user: UserSet
 	if (section === 'basedpyright.analysis') {
 		return {
 			typeshedPaths: [user.typeshed],
+			// Sent whether or not it exists: a missing path resolves nothing anyway.
+			extraPaths: [`${user.root}/${LIB_DIR}`],
 			logLevel: user.logLevel,
 			// Everything a target ships is a stub with no source behind it, which
 			// is exactly what this rule complains about. Leaving it on puts a

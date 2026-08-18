@@ -90,3 +90,14 @@ import digitalio
 import wifi
 
 pin = board.GP0  # red unless the target is an RP2040 board
+
+# 9. COMPILED LIBRARY: green on every target, and it comes from `lib/`, not a board.
+#    `lib/neopixel.mpy` is bytecode, which carries nothing a parser can read, so
+#    the import is only resolvable because an opaque stub is synthesised for it.
+#    The member is `Any` rather than a real type, and that is the honest answer:
+#    installing the `-py-` bundle instead is what buys real completion. An *empty*
+#    stub would resolve the import and then put an error under every member, so a
+#    red line here means the stub lost its `__getattr__`.
+import neopixel
+
+pixel_type = neopixel.NeoPixel
