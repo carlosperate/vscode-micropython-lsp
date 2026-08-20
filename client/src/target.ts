@@ -101,6 +101,26 @@ export async function loadCatalogue(read: ReadStub): Promise<Catalogue> {
 	return readAsset(read, CATALOGUE, parseCatalogue);
 }
 
+/** The board list, however many times it is asked for. */
+export type Targets = () => Promise<readonly Target[]>;
+
+/**
+ * One read of the 200 KB catalogue, shared by everything that needs the list: the
+ * status bar asks at activation and the public commands ask much later, and a
+ * cache each is two parses of a file that cannot change under us. A failure is
+ * not cached, so a broken read is retried rather than remembered.
+ */
+export function createCatalogueCache(read: ReadStub): Targets {
+	let pending: Promise<Catalogue> | undefined;
+	return async () => {
+		pending ??= loadCatalogue(read).catch((error: unknown) => {
+			pending = undefined;
+			throw error;
+		});
+		return (await pending).targets;
+	};
+}
+
 /**
  * Read one target's layers and merge them into the files to seed.
  *

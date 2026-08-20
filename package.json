@@ -53,7 +53,9 @@
 	],
 	"browser": "./client/dist/browserClientMain.js",
 	"activationEvents": [
-		"onLanguage:python"
+		"onLanguage:python",
+		"onCommand:micropython-lsp.setTarget",
+		"onCommand:micropython-lsp.getTarget"
 	],
 	"repository": {
 		"type": "git",

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
 	composeSeed,
+	createCatalogueCache,
 	findTarget,
 	loadTarget,
 	parseCatalogue,
@@ -191,6 +192,39 @@ describe('loadTarget', () => {
 		if (text === undefined) throw new Error(`ENOENT: ${path}`);
 		return text;
 	};
+
+	// The status bar reads this at activation and the public commands much later,
+	// so a second parse of a 200 KB asset is the cost of getting it wrong.
+	describe('createCatalogueCache', () => {
+		it('reads the catalogue once, however many callers ask', async () => {
+			let reads = 0;
+			const counted: ReadStub = async (path) => {
+				reads += 1;
+				return read(path);
+			};
+			const targets = createCatalogueCache(counted);
+
+			const [first, second] = await Promise.all([targets(), targets()]);
+			expect(await targets()).toHaveLength(2);
+			expect(first).toBe(second);
+			expect(reads).toBe(1);
+		});
+
+		it('does not cache a failure, so a broken read is retried', async () => {
+			// Otherwise one failed read at activation leaves the picker and the
+			// commands answering "no board list" for the life of the session.
+			let fail = true;
+			const flaky: ReadStub = async (path) => {
+				if (fail) throw new Error('ENOENT');
+				return read(path);
+			};
+			const targets = createCatalogueCache(flaky);
+
+			await expect(targets()).rejects.toThrow(/catalogue\.json/);
+			fail = false;
+			expect(await targets()).toHaveLength(2);
+		});
+	});
 
 	it('merges the target\'s layers into files under the typeshed root', async () => {
 		const seed = await loadTarget(read, 'micropython/esp32/esp32_generic');

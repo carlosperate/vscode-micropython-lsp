@@ -4,7 +4,8 @@ import { ENABLE_SECTION, isEnabled, PRODUCT, TARGET_SECTION } from './config';
 import { detectBoard, effectiveTarget, initDetection, watchBootOut } from './detect';
 import { clientChannel, initLogging, logger } from './log';
 import { AnalysisSession } from './session';
-import { type ReadStub } from './target';
+import { createCatalogueCache, type ReadStub } from './target';
+import { registerTargetApi } from './target-api';
 import { createTargetUi } from './target-ui';
 import { type EngineUrls } from './worker';
 
@@ -27,8 +28,10 @@ export async function activate(context: ExtensionContext) {
 
 	// Before the first start, which takes seconds: the picker and its status bar
 	// item are what a user reaches for while waiting, and neither needs a session.
-	const targetUi = createTargetUi(readStub);
-	context.subscriptions.push(targetUi);
+	// One catalogue read serves both, since the public commands need the same list.
+	const targets = createCatalogueCache(readStub);
+	const targetUi = createTargetUi(targets);
+	context.subscriptions.push(targetUi, registerTargetApi(targets));
 
 	// Before the first start, not after: starting fetches the worker and waits for
 	// the LSP handshake, and a setting changed during those seconds would

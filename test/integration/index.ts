@@ -7,6 +7,7 @@ import { BrowserMessageReader, BrowserMessageWriter, createMessageConnection } f
 import { BOOT_OUT } from '../../client/src/boot-out';
 import { PRODUCT, TARGET_SECTION } from '../../client/src/config';
 import { SILENT_LOGGER } from '../../client/src/log-level';
+import { GET_TARGET_COMMAND, SET_TARGET_COMMAND } from '../../client/src/target-api';
 import { SELECT_TARGET_COMMAND } from '../../client/src/target-ui';
 import { createUriMap, SERVER_ROOT } from '../../client/src/uri-map';
 import { type EngineUrls, startPyrightWorker } from '../../client/src/worker';
@@ -144,7 +145,10 @@ export async function run(): Promise<void> {
 
 	captureMirroredLogs();
 
+	// Started before the probe below, which is what actually wakes the extension,
+	// so this still measures activation rather than a call to an awake one.
 	const activateStarted = Date.now();
+	await checkColdActivation(ext);
 	const api = await ext.activate();
 	const activateMs = Date.now() - activateStarted;
 	assert(ext.isActive, `${EXTENSION_ID} failed to activate`);
@@ -239,6 +243,9 @@ export async function run(): Promise<void> {
 		await checkDeviceStubs(root);
 		await checkMicroPythonBoards(root);
 		await checkCircuitPythonBoards(root);
+		// Last of the five: it writes the target itself, so anything after it would
+		// arrive on a board it chose rather than the one it was handed.
+		await checkTargetApi(ext);
 	} finally {
 		await setTarget(undefined);
 	}
@@ -673,6 +680,73 @@ async function checkCrashRecovery(api: any, root: vscode.Uri): Promise<void> {
 	const after = api.pyright;
 	record('the replacement is a new worker', after !== undefined && after !== before,
 		`before=${describeWorker(before)} after=${describeWorker(after)}`);
+}
+
+/**
+ * The whole contract a caller depends on: a device extension calls us without
+ * knowing whether we are awake, and neither command is in `contributes.commands`,
+ * so the `onCommand` activation events are the only thing that can start us.
+ * Programmatic execution ignored those until microsoft/vscode#150293 was fixed.
+ */
+async function checkColdActivation(ext: vscode.Extension<any>): Promise<void> {
+	if (ext.isActive) {
+		record('NOTE: cold activation not exercised here', true,
+			'something activated the extension before the gate ran, so there was nothing to wake');
+		return;
+	}
+
+	const info = await vscode.commands.executeCommand<any>(GET_TARGET_COMMAND);
+	record('calling an API command from cold activates the extension',
+		ext.isActive && typeof info?.id === 'string',
+		`${GET_TARGET_COMMAND} answered id "${info?.id}" and left isActive ${ext.isActive}`);
+}
+
+/**
+ * The seam another extension calls, which nothing else can exercise: the manifest
+ * half decides whether calling it activates us, and only a real host answers that.
+ * The rebuild a write triggers is `checkTargetSwitch`'s job, not this one's.
+ */
+async function checkTargetApi(ext: vscode.Extension<any>): Promise<void> {
+	const registered = await vscode.commands.getCommands(true);
+	const both = [SET_TARGET_COMMAND, GET_TARGET_COMMAND];
+	const missing = both.filter((id) => !registered.includes(id));
+	record('both API commands are registered', missing.length === 0,
+		missing.length ? `not registered: ${missing.join(', ')}` : `${both.join(' and ')} are known commands`);
+
+	// An activation event each, and contributed as commands nowhere. Contributing
+	// them would put both in the Keyboard Shortcuts editor by title, which
+	// `when: false` does not reach: measured in a real workbench, where hiding
+	// them from the palette left all three of ours listed there to bind a key to.
+	const events: string[] = ext.packageJSON?.activationEvents ?? [];
+	const contributed: string[] = (ext.packageJSON?.contributes?.commands ?? []).map((c: { command: string }) => c.command);
+	record('the manifest wakes us for them without offering them to the user',
+		both.every((id) => events.includes(`onCommand:${id}`) && !contributed.includes(id)),
+		`activation events: ${both.every((id) => events.includes(`onCommand:${id}`))}, ` +
+		`kept out of contributes.commands: ${both.every((id) => !contributed.includes(id))}`);
+
+	// Arrives on the board `checkCircuitPythonBoards` left behind, so the reads
+	// below have something to be wrong about.
+	const before = await vscode.commands.executeCommand<any>(GET_TARGET_COMMAND);
+	record('getTarget reports the board actually in force', before?.id === 'circuitpython/raspberry_pi_pico',
+		`id: ${before?.id}, configured: ${before?.configured}, detected: ${before?.detected ?? 'none'}, label: ${before?.label}`);
+
+	const applied = await vscode.commands.executeCommand<boolean>(SET_TARGET_COMMAND, 'microbit');
+	const after = await vscode.commands.executeCommand<any>(GET_TARGET_COMMAND);
+	record('setTarget applies a board, and getTarget follows it',
+		applied === true && after?.id === 'microbit' && after?.configured === 'microbit',
+		`setTarget("microbit") returned ${String(applied)}; getTarget now reads id: ${after?.id}, label: ${after?.label}`);
+
+	// The whole reason it validates: a device extension knows its hardware and not
+	// our catalogue, so an id we do not ship has to be an answer, not a broken state.
+	const refused = await vscode.commands.executeCommand<boolean>(SET_TARGET_COMMAND, 'micropython/nrf/microbit');
+	const unchanged = await vscode.commands.executeCommand<any>(GET_TARGET_COMMAND);
+	record('setTarget refuses a board this version does not ship, and changes nothing',
+		refused === false && unchanged?.id === 'microbit',
+		`setTarget("micropython/nrf/microbit") returned ${String(refused)}; the target is still ${unchanged?.id}`);
+
+	const empty = await vscode.commands.executeCommand<boolean>(SET_TARGET_COMMAND);
+	record('setTarget called with no board id is refused', empty === false,
+		`setTarget() returned ${String(empty)}`);
 }
 
 /**

@@ -7,7 +7,6 @@
 
 import {
 	commands,
-	ConfigurationTarget,
 	Disposable,
 	QuickPickItem,
 	QuickPickItemKind,
@@ -16,11 +15,12 @@ import {
 	workspace,
 } from 'vscode';
 
-import { isEnabled, PRODUCT, readTarget, SECTION, settings, TARGET_KEY } from './config';
+import { isEnabled, PRODUCT, readTarget, SECTION } from './config';
 import { detectedBoard } from './detect';
 import { logger } from './log';
-import { type Catalogue, loadCatalogue, type ReadStub, type Target } from './target';
-import { buildTargetPicks, chooseWriteScope, describeTarget, type TargetStatus } from './target-pick';
+import { type Target, type Targets } from './target';
+import { applyTarget } from './target-api';
+import { buildTargetPicks, describeTarget, type TargetStatus } from './target-pick';
 
 /** Contributed in `package.json`, and linked from the setting's own description. */
 export const SELECT_TARGET_COMMAND = `${SECTION}.selectTarget`;
@@ -40,23 +40,13 @@ export interface TargetUi extends Disposable {
  * extension is off: the board affects nothing else, and a permanent item in every
  * window is clutter a host app cannot remove.
  */
-export function createTargetUi(read: ReadStub): TargetUi {
+export function createTargetUi(targets: Targets): TargetUi {
 	const item = window.createStatusBarItem(StatusBarAlignment.Right, STATUS_PRIORITY);
 	item.command = SELECT_TARGET_COMMAND;
 	item.name = `${PRODUCT} Board`;
 
 	let shown: TargetStatus = { text: '', tooltip: '' };
 	let visible = false;
-
-	// Read once, since the asset cannot change under us. Failures are not cached.
-	let catalogue: Promise<Catalogue> | undefined;
-	const targets = async (): Promise<readonly Target[]> => {
-		catalogue ??= loadCatalogue(read).catch((error: unknown) => {
-			catalogue = undefined;
-			throw error;
-		});
-		return (await catalogue).targets;
-	};
 
 	const refresh = async (): Promise<void> => {
 		// Nothing honest to show without the list: an id that has not been looked up
@@ -110,7 +100,7 @@ const wanted = () => isEnabled() && window.activeTextEditor?.document.languageId
  * `createQuickPick` rather than `showQuickPick` for one reason, `activeItems`:
  * with 648 rows, opening on the board already in force is worth the extra code.
  */
-async function selectTarget(targets: () => Promise<readonly Target[]>): Promise<void> {
+async function selectTarget(targets: Targets): Promise<void> {
 	let list: readonly Target[];
 	try {
 		list = await targets();
@@ -152,23 +142,14 @@ async function selectTarget(targets: () => Promise<readonly Target[]>): Promise<
 
 	// An unchanged pick is not a write: it would pin the shipped default into the
 	// user's settings, where a later change to that default can never reach them.
-	if (chosen?.id && chosen.id !== current) await applyTarget(chosen.id);
-}
+	if (!chosen?.id || chosen.id === current) return;
 
-/** A board is chosen by writing the setting, which is what everything else reads. */
-async function applyTarget(id: string): Promise<void> {
-	const config = settings();
-	const scope = chooseWriteScope(config.inspect<string>(TARGET_KEY));
-	const target = scope === 'workspace' ? ConfigurationTarget.Workspace : ConfigurationTarget.Global;
-	logger.info(`board picker: writing ${SECTION}.${TARGET_KEY} = "${id}" (${scope})`);
 	try {
-		await config.update(TARGET_KEY, id, target);
+		await applyTarget(chosen.id, 'board picker');
 	} catch (error) {
 		// A read-only workspace can refuse it, and silence reads as a broken picker.
-		logger.error(`could not write ${SECTION}.${TARGET_KEY}: ${String(error)}`);
-		await window.showErrorMessage(
-			`${PRODUCT} could not save the board: ${String(error)}`
-		);
+		logger.error(`could not save the board: ${String(error)}`);
+		await window.showErrorMessage(`${PRODUCT} could not save the board: ${String(error)}`);
 	}
 }
 
