@@ -5,6 +5,7 @@
  * nothing on a Feather M4 says `atmel-samd`.
  */
 
+import { BOOT_OUT } from './boot-out';
 import { AUTO_TARGET, type Target } from './target';
 
 /** One row of the picker: a board, or a heading with no board behind it. */
@@ -67,7 +68,7 @@ function runLength(targets: readonly Target[], start: number): number {
  * no room for the flavour prefix, which the hover keeps along with the id. An id
  * the catalogue lacks is a real state: a project can pin a board a bump dropped.
  */
-export function describeTarget(targets: readonly Target[], id: string): TargetStatus {
+export function describeTarget(targets: readonly Target[], id: string, detected?: string): TargetStatus {
 	const target = targets.find((entry) => entry.id === id);
 	if (!target) {
 		return {
@@ -78,6 +79,18 @@ export function describeTarget(targets: readonly Target[], id: string): TargetSt
 
 	// The default answers "which board" with "none", so it prompts instead.
 	if (target.id === AUTO_TARGET) {
+		const board = targets.find((entry) => entry.id === detected);
+		// Naming the board is the whole of the explanation: the setting reads
+		// `auto`, so without this nothing says why a board's modules resolve.
+		if (board) {
+			return {
+				text: `auto (${splitLabel(board.label).board})`,
+				tooltip:
+					`Detected ${board.label} from ${BOOT_OUT}, and analysing against it. ` +
+					'The board setting is still "auto", so plugging in a different board follows it. ' +
+					'Click to choose a board yourself.',
+			};
+		}
 		return {
 			// "Python": the status bar is shared, so "board" alone says whose.
 			text: 'Select Python board',
@@ -104,6 +117,23 @@ export function chooseWriteScope(inspected: { workspaceValue?: unknown } | undef
 function describePick(target: Target, current?: string): string {
 	const meta = target.description ?? target.id;
 	return target.id === current ? `${meta} (current)` : meta;
+}
+
+/**
+ * A label as it reads inside a sentence.
+ *
+ * The catalogue's `Flavour: Board` form is right for a dropdown and wrong in
+ * prose, where the colon makes the sentence parse as the start of a list. The
+ * flavour has to stay: the same board name ships for more than one of them.
+ */
+export function boardPhrase(label: string): string {
+	const { flavour, board } = splitLabel(label);
+	return flavour === board ? board : `${board} running ${flavour}`;
+}
+
+/** The board half alone, for the places with no room for the flavour. */
+export function boardName(label: string): string {
+	return splitLabel(label).board;
 }
 
 /** A label is `<flavour>: <board>`; one with no prefix is already a board name. */

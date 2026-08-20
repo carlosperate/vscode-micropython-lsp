@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { buildTargetPicks, chooseWriteScope, describeTarget } from '../client/src/target-pick';
+import { boardName, boardPhrase, buildTargetPicks, chooseWriteScope, describeTarget } from '../client/src/target-pick';
 import { type Target } from '../client/src/target';
 
 const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -123,11 +123,54 @@ describe('describeTarget', () => {
 		expect(status.tooltip).toContain('No board selected');
 	});
 
+	// The setting reads `auto` while a board's modules resolve, so this line is
+	// the only thing that explains why. Naming it is the whole point.
+	it('names a detected board while the setting is still auto', () => {
+		const status = describeTarget(CATALOGUE, 'auto', 'circuitpython/raspberry_pi_pico');
+		expect(status.text).toBe('auto (Raspberry Pi Pico)');
+		expect(status.tooltip).toContain('boot_out.txt');
+		expect(status.tooltip).toContain('CircuitPython: Raspberry Pi Pico');
+	});
+
+	it('ignores a detected board the catalogue does not have', () => {
+		// Detection filters these out already, so this is belt and braces: an
+		// unknown id must not render as `auto (undefined)`.
+		expect(describeTarget(CATALOGUE, 'auto', 'circuitpython/gone_away').text).toBe('Select Python board');
+	});
+
+	// Detection never overrides a choice, so the choice is what the bar shows.
+	it('shows the chosen board, not the detected one, once one is chosen', () => {
+		expect(describeTarget(CATALOGUE, 'microbit', 'circuitpython/raspberry_pi_pico').text).toBe('BBC micro:bit');
+	});
+
 	// A project can pin a board a later stub bump dropped.
 	it('reports an id the catalogue does not have', () => {
 		const status = describeTarget(CATALOGUE, 'circuitpython/gone_away');
 		expect(status.text).toBe('Unknown board');
 		expect(status.tooltip).toContain('circuitpython/gone_away');
+	});
+});
+
+describe('boardPhrase', () => {
+	// `CircuitPython: Raspberry Pi Pico W` is right for a dropdown and wrong in a
+	// sentence, where the colon reads as the start of a list.
+	it('reads as a sentence, not as a dropdown row', () => {
+		expect(boardPhrase('CircuitPython: Raspberry Pi Pico W')).toBe('Raspberry Pi Pico W running CircuitPython');
+	});
+
+	// The same board name ships for more than one flavour, so dropping it would
+	// make the prompt ambiguous about which stubs are meant.
+	it('keeps the flavour, which is what tells two boards of one name apart', () => {
+		expect(boardPhrase('MicroPython: Raspberry Pi Pico W')).toBe('Raspberry Pi Pico W running MicroPython');
+	});
+
+	it('leaves a label that is already a board name alone', () => {
+		expect(boardPhrase('BBC micro:bit')).toBe('BBC micro:bit');
+		expect(boardName('BBC micro:bit')).toBe('BBC micro:bit');
+	});
+
+	it('gives the board alone where there is no room for the flavour', () => {
+		expect(boardName('CircuitPython: Raspberry Pi Pico W')).toBe('Raspberry Pi Pico W');
 	});
 });
 

@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 // client stack, and nothing new has to be declared to import it.
 import { BrowserMessageReader, BrowserMessageWriter, createMessageConnection } from 'vscode-languageclient/browser';
 
+import { BOOT_OUT } from '../../client/src/boot-out';
 import { PRODUCT, TARGET_SECTION } from '../../client/src/config';
 import { SILENT_LOGGER } from '../../client/src/log-level';
 import { SELECT_TARGET_COMMAND } from '../../client/src/target-ui';
@@ -130,6 +131,10 @@ export async function run(): Promise<void> {
 	const ext = vscode.extensions.getExtension(EXTENSION_ID);
 	assert(ext, `${EXTENSION_ID} was not loaded by the extension host`);
 
+	// Above activate(), and it has to stay there: a boot_out.txt is adopted at
+	// activation, and after it the watcher turns this delete into a rebuild.
+	await clearBenchStrays();
+
 	// Before activate: the client derives the trace level during start().
 	// Global, not Workspace: the harness mounts the workspace read-only, so a
 	// workspace-scoped write cannot land.
@@ -237,8 +242,95 @@ export async function run(): Promise<void> {
 	} finally {
 		await setTarget(undefined);
 	}
+	// After the block above, not before it: adopting a board replaces the client,
+	// and everything higher up still holds the one captured at activation. The
+	// target is back to unset here, which is the only state detection applies in.
+	await checkBoardDetection(root);
 	await checkEnableToggle(api, root);
 	summarise();
+}
+
+/**
+ * Remove what a gate run owns in the bench. Both patterns are gitignored, so a
+ * leftover is invisible to `git status` and decides the next run: a `boot_out.txt`
+ * puts the whole run on that board, and a `gate_created.py` already there is
+ * mirrored by the initial scan, so `checkWatcher` passes with no watcher involved.
+ */
+async function clearBenchStrays(): Promise<void> {
+	const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
+	if (!folder) return;
+
+	let entries: [string, vscode.FileType][];
+	try {
+		entries = await vscode.workspace.fs.readDirectory(folder);
+	} catch {
+		return;
+	}
+
+	// The two patterns `.gitignore` names, which is the definition of "ours".
+	const strays = entries.map(([name]) => name).filter((name) => name === BOOT_OUT || /^gate_.*\.py$/.test(name));
+	for (const name of strays) {
+		try {
+			await vscode.workspace.fs.delete(vscode.Uri.joinPath(folder, name));
+		} catch (error) {
+			throw new Error(`a leftover ${name} is in the bench workspace and could not be removed: ${String(error)}`);
+		}
+		console.log(`[gate] removed a leftover ${name}`);
+	}
+}
+
+/**
+ * A CircuitPython drive announces itself, and the editor follows it without a
+ * reload and without writing anything.
+ *
+ * The watcher is the only reason this is testable from here at all: detection
+ * otherwise runs once, at activation, long before the gate reaches this.
+ */
+async function checkBoardDetection(root: vscode.Uri): Promise<void> {
+	const bootOut = vscode.Uri.joinPath(root, BOOT_OUT);
+	const drive = [
+		'Adafruit CircuitPython 9.0.0 on 2024-03-19; Raspberry Pi Pico W with rp2040',
+		'Board ID:raspberry_pi_pico_w',
+		'',
+	].join('\r\n');
+
+	try {
+		await vscode.workspace.fs.writeFile(bootOut, new TextEncoder().encode(drive));
+	} catch (error) {
+		record('NOTE: board detection not exercised here', true,
+			`the harness mount is read-only (${oneLine(String(error))}); the manual check covers it`);
+		return;
+	}
+
+	const bench = await openImports(root);
+	try {
+		// Hover, not the absence of a diagnostic: `board` is unresolved before this
+		// and an empty diagnostic list is the state of any file not yet analysed,
+		// so waiting on "no problem here" passes before the watcher has even fired.
+		// The wait is long because adopting means a whole new worker and seed.
+		const pins = await waitFor(() => bench.hoverOn(PIN, 'GP0'), (text) => /GP0/.test(text ?? ''), 90_000);
+		record('a board announced by boot_out.txt is adopted', /GP0/.test(pins ?? ''),
+			`hover on board.GP0 with no board chosen: ${oneLine(pins)}`);
+
+		const adopted = await bench.unresolved(BOARD);
+		record('and its modules resolve', adopted.length === 0,
+			`${BOARD}: ${problems(adopted) || 'no problems'}`);
+
+		// The whole point of doing it in memory: a detected board must not end up
+		// pinned in anyone's settings, where it would outlive the drive.
+		const setting = vscode.workspace.getConfiguration('micropython-lsp').inspect('target');
+		const written = setting?.globalValue ?? setting?.workspaceValue;
+		record('and nothing was written to the settings', written === undefined,
+			`micropython-lsp.target after detection: ${written === undefined ? 'unset' : String(written)}`);
+	} finally {
+		await vscode.workspace.fs.delete(bootOut).then(undefined, () => {});
+	}
+
+	// Unplugging the drive has to take the board with it, or the editor keeps
+	// analysing against hardware that is no longer there.
+	const gone = await waitFor(() => bench.unresolved(BOARD), (found) => found.length > 0, 90_000);
+	record('and removing it gives the board back', (gone ?? []).length > 0,
+		`${BOARD} after boot_out.txt went away: ${problems(gone) || 'still resolving, so the detection outlived the drive'}`);
 }
 
 /**

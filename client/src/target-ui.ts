@@ -17,6 +17,7 @@ import {
 } from 'vscode';
 
 import { isEnabled, PRODUCT, readTarget, SECTION, settings, TARGET_KEY } from './config';
+import { detectedBoard } from './detect';
 import { logger } from './log';
 import { type Catalogue, loadCatalogue, type ReadStub, type Target } from './target';
 import { buildTargetPicks, chooseWriteScope, describeTarget, type TargetStatus } from './target-pick';
@@ -30,6 +31,8 @@ const STATUS_PRIORITY = 100;
 export interface TargetUi extends Disposable {
 	/** Test seam, not API: what the status bar item says right now. */
 	readonly status: TargetStatus & { readonly visible: boolean };
+	/** Detection changes the text without touching a setting, so it says so itself. */
+	refresh(): void;
 }
 
 /**
@@ -63,7 +66,9 @@ export function createTargetUi(read: ReadStub): TargetUi {
 			return undefined;
 		});
 		if (list) {
-			shown = describeTarget(list, readTarget());
+			// The setting, plus what was detected: the status bar is the only place
+			// that says why a board resolves while the setting still reads `auto`.
+			shown = describeTarget(list, readTarget(), detectedBoard());
 			item.text = `$(circuit-board) ${shown.text}`;
 			item.tooltip = shown.tooltip;
 		}
@@ -93,6 +98,7 @@ export function createTargetUi(read: ReadStub): TargetUi {
 		get status() {
 			return { ...shown, visible };
 		},
+		refresh: () => void refresh(),
 		dispose: () => disposable.dispose(),
 	};
 }

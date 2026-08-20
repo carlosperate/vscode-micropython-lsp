@@ -10,12 +10,12 @@ import {
 import { LanguageClient } from 'vscode-languageclient/browser';
 
 import { bytecodeStubs } from './bytecode';
-import { ENGINE_SECTIONS, PRODUCT, readLogLevel, readTarget, readTypeCheckingMode } from './config';
+import { ENGINE_SECTIONS, PRODUCT, readLogLevel, readTypeCheckingMode } from './config';
+import { effectiveTarget } from './detect';
 import { createClientSink, createMirror, type Mirror, scanFolder } from './fs-bridge';
 import { Heartbeat, startHeartbeat } from './heartbeat';
 import { logger } from './log';
 import { traceValueFor } from './log-level';
-import { showOnce } from './notice';
 import { ping } from './ping';
 import { DEFAULT_RESTART_POLICY, decideRestart, RestartPolicy } from './restart-policy';
 import { type WorkspaceScan } from './scan';
@@ -164,7 +164,6 @@ export class AnalysisSession {
 		this.traceListener = followTraceLevel(client);
 		this.configListener = followConfiguration(client);
 
-		// After the start, or a session that never ran spends the one-time notice.
 		reportCompiledLibraries(scan.bytecode.length, Object.keys(compiledStubs).length);
 
 		// A fresh worker starts with an empty filesystem, so every start re-seeds.
@@ -273,7 +272,9 @@ export class AnalysisSession {
 	 * `Unknown`. Wrong types beat no editor.
 	 */
 	private async loadSeed(): Promise<Seed | undefined> {
-		const id = readTarget();
+		// The effective target, never the raw setting: `auto` with a board detected
+		// from `boot_out.txt` analyses against that board.
+		const id = effectiveTarget();
 		// Cleared until the assets are actually read. A session that claims a
 		// target it failed to load can never be asked to try again: the caller's
 		// no-op guard sees the value it wants as already live, so re-selecting the
@@ -400,21 +401,14 @@ export class AnalysisSession {
 }
 
 /**
- * Said once and never again, because it is a nudge and not a fault. `stubbed`
- * rather than `found`: a `.mpy` beside its own source completes normally.
- * The reload is not optional advice, see `bytecode.ts`.
+ * The output channel only, deliberately. This was a notification and is not: the
+ * board one is worth interrupting for, and every extra popup buys attention for
+ * itself by spending everyone's attention on the rest. `stubbed` rather than
+ * `found`, since a `.mpy` beside its own source completes normally.
  */
 function reportCompiledLibraries(found: number, stubbed: number): void {
 	if (found === 0) return;
 	logger.info(`compiled libraries: ${found} found, ${stubbed} stubbed as untyped`);
-	if (stubbed === 0) return;
-
-	void showOnce(
-		'bytecode',
-		'Compiled .mpy libraries carry no type information, so they resolve but complete with nothing. ' +
-			'Replace them with the .py source of the same library, then reload the window, for full ' +
-			'completion. On CircuitPython that is the "-py-" build of the Adafruit bundle.'
-	).catch((error) => logger.trace(`could not show the bytecode notice: ${String(error)}`));
 }
 
 /**

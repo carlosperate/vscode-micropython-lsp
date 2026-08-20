@@ -1,8 +1,8 @@
 import { ExtensionContext, ProgressLocation, Uri, window, workspace } from 'vscode';
 
-import { ENABLE_SECTION, isEnabled, PRODUCT, readTarget, TARGET_SECTION } from './config';
+import { ENABLE_SECTION, isEnabled, PRODUCT, TARGET_SECTION } from './config';
+import { detectBoard, effectiveTarget, initDetection, watchBootOut } from './detect';
 import { clientChannel, initLogging, logger } from './log';
-import { initNotices } from './notice';
 import { AnalysisSession } from './session';
 import { type ReadStub } from './target';
 import { createTargetUi } from './target-ui';
@@ -19,7 +19,6 @@ let queue: Promise<unknown> = Promise.resolve();
 
 export async function activate(context: ExtensionContext) {
 	initLogging(context);
-	initNotices(context);
 	engineUrls = {
 		host: Uri.joinPath(context.extensionUri, 'client/dist/engineWorkerMain.js').toString(true),
 		engine: Uri.joinPath(context.extensionUri, 'assets/pyright.worker.js').toString(true),
@@ -44,6 +43,21 @@ export async function activate(context: ExtensionContext) {
 			if (event.affectsConfiguration(TARGET_SECTION)) {
 				void enqueue(applyTarget).catch((error) => logger.error(`could not apply ${TARGET_SECTION}: ${String(error)}`));
 			}
+		})
+	);
+
+	// Before the first start, and awaited: a board found afterwards would boot a
+	// worker on `auto` and immediately rebuild on the detected one. Never fatal,
+	// since analysing on the standard library beats failing to activate.
+	initDetection(context);
+	await detectBoard(readStub).catch((error) => logger.warn(`board detection failed: ${String(error)}`));
+	// The status bar was built before this ran, and no setting moved, so its own
+	// listener never fires. Nothing to rebuild yet: the session starts below.
+	targetUi.refresh();
+	context.subscriptions.push(
+		watchBootOut(readStub, () => {
+			targetUi.refresh();
+			void enqueue(applyTarget).catch((error) => logger.error(`could not apply the detected board: ${String(error)}`));
 		})
 	);
 
@@ -128,13 +142,15 @@ async function applyTarget(): Promise<void> {
 	// alone. Comparing against what the session actually loaded is also what stops
 	// a save that changes `enable` and `target` together from booting a worker
 	// twice: `syncEnabled` runs first and already starts on the new target.
-	const wanted = readTarget();
+	// The effective target, so a detected board counts as a change and a setting
+	// that changes without moving it does not.
+	const wanted = effectiveTarget();
 	if (wanted === session.loadedTarget) {
 		logger.trace(`${TARGET_SECTION} changed to the target already loaded (${wanted}); nothing to do`);
 		return;
 	}
 
-	logger.info(`${TARGET_SECTION} is now "${wanted}"; rebuilding the language server`);
+	logger.info(`the target is now "${wanted}"; rebuilding the language server`);
 	await window.withProgress(
 		// The engine is already in the HTTP cache, so this is parse and analysis
 		// rather than a re-download, but it is not instant either.

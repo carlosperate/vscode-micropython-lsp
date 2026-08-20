@@ -6,4 +6,5 @@ test/integration/dist/
 .vscode-test-web/
 .vscode-test/
 test/workspace/gate_*.py
+test/workspace/boot_out.txt
 *.vsix
