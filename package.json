@@ -87,8 +87,9 @@
 					"type": "string",
 					"default": "auto",
 					"scope": "window",
-					"description": "The board to analyse against. Only that board's firmware modules resolve, which is why a desktop-Python module such as 'subprocess' correctly stops resolving once a board is chosen. The default, 'auto', is the standard library alone: no board modules resolve until you pick one.",
-					"markdownDescription": "The board to analyse against. Only that board's firmware modules resolve, which is why a desktop-Python module such as `subprocess` correctly stops resolving once a board is chosen. The default, `auto`, is the standard library alone: no board modules resolve until you pick one.\n\n[Click here to search the board list](command:micropython-lsp.selectTarget) to filter hundreds of boards as you type. The dropdown below lists the same boards, unfiltered.",
+					"description": "The MicroPython or CircuitPython board to analyse against. Loads the autocompletion for that board's built-in modules. The default, `auto`, is the standard library alone: no board modules resolve until you pick one.",
+					"markdownDescription": "The MicroPython or CircuitPython board to analyse against. Loads the autocompletion for that board's built-in modules. The default, `auto`, is the standard library alone: no board modules resolve until you pick one.\n\n[Click here to search the board list](command:micropython-lsp.selectTarget) to filter through all the available boards as you type.",
+					"order": 2,
 					"enum": [
 						"auto",
 						"microbit",
@@ -2038,8 +2039,7 @@
 						"micropython/stm32 (MicroPython 1.28)",
 						"micropython/samd/seeed_wio_terminal (MicroPython 1.28)",
 						"micropython/rp2/waveshare_rp2040_zero (MicroPython 1.28)"
-					],
-					"order": 2
+					]
 				},
 				"micropython-lsp.typeCheckingMode": {
 					"type": "string",

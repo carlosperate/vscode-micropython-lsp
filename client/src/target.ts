@@ -105,10 +105,10 @@ export async function loadCatalogue(read: ReadStub): Promise<Catalogue> {
 export type Targets = () => Promise<readonly Target[]>;
 
 /**
- * One read of the 200 KB catalogue, shared by everything that needs the list: the
- * status bar asks at activation and the public commands ask much later, and a
- * cache each is two parses of a file that cannot change under us. A failure is
- * not cached, so a broken read is retried rather than remembered.
+ * One read of the catalogue, shared by everything that needs the list: it is the
+ * largest asset an idle session reads, it cannot change under us, and a cache per
+ * consumer is a download per consumer. A failure is not cached, so a broken read
+ * is retried rather than remembered.
  */
 export function createCatalogueCache(read: ReadStub): Targets {
 	let pending: Promise<Catalogue> | undefined;
@@ -133,9 +133,12 @@ export function createCatalogueCache(read: ReadStub): Targets {
  * stale setting naming a board that has since left the catalogue should still
  * analyse Python. Everything else throws: a missing or malformed asset is a
  * broken build, and the caller has to be able to tell the two apart.
+ *
+ * `known` is the already-read catalogue. Re-reading it here was deliberate until
+ * a throttled measurement showed it downloading the same asset twice, at once.
  */
-export async function loadTarget(read: ReadStub, id: string): Promise<Seed> {
-	const catalogue = await readAsset(read, CATALOGUE, parseCatalogue);
+export async function loadTarget(read: ReadStub, id: string, known?: Catalogue): Promise<Seed> {
+	const catalogue = known ?? (await readAsset(read, CATALOGUE, parseCatalogue));
 	const target = findTarget(catalogue, id) ?? findTarget(catalogue, AUTO_TARGET);
 	if (!target) throw new Error(`the stub catalogue has no "${AUTO_TARGET}" entry to fall back to`);
 

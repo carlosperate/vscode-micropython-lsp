@@ -237,6 +237,22 @@ describe('loadTarget', () => {
 		expect(seeded((await loadTarget(read, 'auto')).files)).toEqual(['stdlib/VERSIONS', 'stdlib/sys.pyi']);
 	});
 
+	it('does not re-read a catalogue it was handed', async () => {
+		// The status bar has already fetched the catalogue by the time a session
+		// seeds, so reading it again here was a second download of the same bytes,
+		// running alongside the first. Measured on a throttled link.
+		const paths: string[] = [];
+		const counted: ReadStub = async (path) => {
+			paths.push(path);
+			return read(path);
+		};
+		const catalogue = parseCatalogue(assets['catalogue.json']);
+
+		const seed = await loadTarget(counted, 'micropython/esp32/esp32_generic', catalogue);
+		expect(seed.id).toBe('micropython/esp32/esp32_generic');
+		expect(paths).not.toContain('catalogue.json');
+	});
+
 	it('falls back to auto for an id the catalogue does not have, and says so', async () => {
 		// A board that has left the catalogue since the setting was written must
 		// still analyse Python. `id` is how the caller knows to say something.

@@ -538,4 +538,14 @@ describe('targetEnum', () => {
 		expect(enumItemLabels).toHaveLength(ids.length);
 		expect(enumDescriptions).toHaveLength(ids.length);
 	});
+
+	it('leaves no target out, whatever its flavour', () => {
+		// This list is also the settings.json completion list, so a filter here
+		// deletes autocompletion for every board it drops. Trimming CircuitPython
+		// was tried, measured and reverted for exactly that.
+		const withBoards = {
+			targets: [...catalogue.targets, { id: 'circuitpython/rpi_pico_w', label: 'CircuitPython: Pico W', layers: [] }],
+		};
+		expect(targetEnum(withBoards).enum).toContain('circuitpython/rpi_pico_w');
+	});
 });

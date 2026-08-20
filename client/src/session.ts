@@ -20,7 +20,7 @@ import { ping } from './ping';
 import { DEFAULT_RESTART_POLICY, decideRestart, RestartPolicy } from './restart-policy';
 import { type WorkspaceScan } from './scan';
 import { serverSettings, SERVER_TYPESHED } from './settings';
-import { loadTarget, type ReadStub, type Seed, TARGET_TYPESHED_URI } from './target';
+import { loadTarget, type ReadStub, type Seed, TARGET_TYPESHED_URI, type Targets } from './target';
 import { createUriMap, SERVER_ROOT, type UriMap } from './uri-map';
 import { type EngineUrls, PyrightWorker, startPyrightWorker } from './worker';
 
@@ -77,6 +77,7 @@ export class AnalysisSession {
 		private readonly urls: EngineUrls,
 		private readonly outputChannel: OutputChannel,
 		private readonly readStub: ReadStub,
+		private readonly targets: Targets,
 		private readonly policy: RestartPolicy = DEFAULT_RESTART_POLICY
 	) {}
 
@@ -281,7 +282,8 @@ export class AnalysisSession {
 		// same board does nothing and the user is stuck on the fallback.
 		this.target = undefined;
 		try {
-			const seed = await loadTarget(this.readStub, id);
+			// The catalogue the status bar already read, not a second copy of it.
+			const seed = await loadTarget(this.readStub, id, { targets: await this.targets() });
 			if (seed.id !== id) logger.warn(`no target "${id}" in the stub catalogue; analysing as "${seed.id}"`);
 			logger.info(`target "${seed.id}" (${seed.label}): ${Object.keys(seed.files).length} stub files`);
 			// The id that was asked for, not `seed.id`. A stale setting naming a

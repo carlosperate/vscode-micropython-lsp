@@ -126,6 +126,11 @@ describe('extension bundles', () => {
 
 		expect(setting.enum).toEqual(targets.map((t: { id: string }) => t.id));
 		expect(setting.enumItemLabels).toEqual(targets.map((t: { label: string }) => t.label));
+		// Every target, not a subset: this list is also what completes in a user's
+		// settings.json, so a shorter one silently deletes autocompletion for the
+		// boards it leaves out. `anyOf` would be that subset, wearing a disguise.
+		expect(setting.enum).toHaveLength(targets.length);
+		expect(setting.anyOf).toBeUndefined();
 		// The default has to be one of the options, or every new user starts on a
 		// value the dropdown says is invalid.
 		expect(setting.enum).toContain(setting.default);

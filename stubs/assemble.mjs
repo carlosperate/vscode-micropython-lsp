@@ -826,6 +826,9 @@ async function writeTargetEnum(catalogue) {
 	if (!setting) throw new Error('package.json does not contribute micropython-lsp.target');
 
 	const before = JSON.stringify(setting);
+	// `anyOf` was tried and reverted, and is deleted so a hand-edit back to it
+	// cannot survive a build with the enum keys beside it, meaning neither wins.
+	for (const key of ['anyOf', 'enum', 'enumItemLabels', 'enumDescriptions']) delete setting[key];
 	Object.assign(setting, targetEnum(catalogue));
 	if (JSON.stringify(setting) === before) return;
 

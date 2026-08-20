@@ -4,7 +4,7 @@ import { ENABLE_SECTION, isEnabled, PRODUCT, TARGET_SECTION } from './config';
 import { detectBoard, effectiveTarget, initDetection, watchBootOut } from './detect';
 import { clientChannel, initLogging, logger } from './log';
 import { AnalysisSession } from './session';
-import { createCatalogueCache, type ReadStub } from './target';
+import { createCatalogueCache, type ReadStub, type Targets } from './target';
 import { registerTargetApi } from './target-api';
 import { createTargetUi } from './target-ui';
 import { type EngineUrls } from './worker';
@@ -15,6 +15,8 @@ const STUBS = 'assets/stubs';
 let session: AnalysisSession | undefined;
 let engineUrls: EngineUrls;
 let readStub: ReadStub;
+/** One catalogue read, shared by the status bar, the commands and each session. */
+let targets: Targets;
 /** Serialises the enable and target transitions, which can otherwise interleave. */
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -29,7 +31,7 @@ export async function activate(context: ExtensionContext) {
 	// Before the first start, which takes seconds: the picker and its status bar
 	// item are what a user reaches for while waiting, and neither needs a session.
 	// One catalogue read serves both, since the public commands need the same list.
-	const targets = createCatalogueCache(readStub);
+	targets = createCatalogueCache(readStub);
 	const targetUi = createTargetUi(targets);
 	context.subscriptions.push(targetUi, registerTargetApi(targets));
 
@@ -169,7 +171,7 @@ async function startSession(): Promise<void> {
 	// Off means off: the large basedpyright worker is only fetched here, so a
 	// project that would rather use a different Python server pays nothing for
 	// this one being installed.
-	const starting = new AnalysisSession(engineUrls, clientChannel(), readStub);
+	const starting = new AnalysisSession(engineUrls, clientChannel(), readStub, targets);
 	session = starting;
 	try {
 		await starting.start();
