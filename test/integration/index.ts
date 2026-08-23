@@ -29,12 +29,11 @@ const EXTENSION_ID = 'carlosperate.micropython-lsp';
  */
 
 /**
- * The root the server actually sees, which is **not** the `SERVER_ROOT` constant.
- * Only a virtual scheme is rebased onto it; a `file:` workspace passes straight
- * through as itself. Hardcoding the constant made every seeded path land outside
- * pyright's project root when this runs on desktop, where the workspace is
- * already `file:`, and three checks failed for that reason alone. Set from the
- * live workspace before any check runs.
+ * The root the server actually sees, asked of the map rather than assumed. Every
+ * workspace is rebased onto one root today, so this equals `SERVER_ROOT`, but a
+ * seeded path landing outside pyright's project root fails as content that never
+ * arrived, so the harness derives it. Set from the live workspace before any
+ * check runs.
  */
 let serverRoot = SERVER_ROOT;
 

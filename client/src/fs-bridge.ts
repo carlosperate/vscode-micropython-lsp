@@ -147,7 +147,12 @@ export function createMirror(options: {
 	 */
 	const push = async (uri: Uri): Promise<boolean> => {
 		const target = serverUri(uri);
-		if (disposed || !target) return false;
+		if (disposed) return false;
+		// A name the engine cannot key on, a colon above all. Skipped, not fatal.
+		if (!target) {
+			log.trace(`mirror: no server path for ${uri.toString()}, skipping`);
+			return false;
+		}
 		const revision = bump(uri);
 		try {
 			if (editorOwned(uri)) {

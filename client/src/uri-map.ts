@@ -1,11 +1,9 @@
 /**
  * One identity per file: the URI VS Code owns, and the URI the server sees.
  *
- * Pyright's browser build is backed by an in-memory filesystem keyed on POSIX
- * paths, so everything it is told about must be `file:`. A workspace on any
- * other scheme (`memfs:`, `idbfs:`, `localfs:`, `vscode-vfs:`) is transplanted
- * onto one synthetic root; a `file:` workspace already speaks the server's
- * language and passes straight through.
+ * Pyright's browser build is backed by an in-memory filesystem and reaches no
+ * real one, so every workspace is transplanted onto one `file:` root, whatever
+ * scheme or platform it came from. A real path buys the engine nothing.
  *
  * Strings rather than `vscode.Uri`, so it is unit-testable in Node. Only the
  * suffix ever moves, which leaves each scheme's own escaping untouched.
@@ -16,6 +14,9 @@
  * VFS, and a workspace rooted at `/` would swallow all 5,407 stubs as user code.
  */
 export const SERVER_ROOT = 'file:///workspace';
+
+/** Encoded or not: the engine decodes before it keys on the path. */
+const COLON = /:|%3[Aa]/;
 
 export interface UriMap {
 	/** The root to report as the client's workspace folder. */
@@ -28,26 +29,31 @@ export interface UriMap {
 
 export function createUriMap(workspaceRoot: string, serverRoot: string = SERVER_ROOT): UriMap {
 	const workspace = trimSlash(workspaceRoot);
-	if (workspace.startsWith('file:')) {
-		return { serverRoot: workspace, toServerUri: identity, toWorkspaceUri: identity };
-	}
-
 	const server = trimSlash(serverRoot);
+	// Windows and macOS filesystems fold case, so one file can arrive under two
+	// spellings. The server root is ours and always spelled one way.
+	const ignoreCase = workspace.startsWith('file:');
 	return {
 		serverRoot: server,
-		toServerUri: (uri) => rebase(uri, workspace, server),
+		toServerUri: (uri) => {
+			const mapped = rebase(uri, workspace, server, ignoreCase);
+			// The engine's filesystem refuses a colon in any path component, and
+			// `pyright/createFile` throws rather than skipping the file.
+			return mapped && COLON.test(mapped.slice(server.length)) ? undefined : mapped;
+		},
 		toWorkspaceUri: (uri) => rebase(uri, server, workspace),
 	};
 }
 
-function rebase(uri: string, from: string, to: string): string | undefined {
+function rebase(uri: string, from: string, to: string, ignoreCase = false): string | undefined {
 	const trimmed = trimSlash(uri);
-	if (trimmed === from) return to;
+	// Compared folded, sliced unfolded, so the suffix keeps its own spelling.
+	const probe = ignoreCase ? trimmed.toLowerCase() : trimmed;
+	const prefix = ignoreCase ? from.toLowerCase() : from;
+	if (probe === prefix) return to;
 	// The `/` matters: 'memfs:/welcome-old' is not inside 'memfs:/welcome'.
-	if (!trimmed.startsWith(`${from}/`)) return undefined;
+	if (!probe.startsWith(`${prefix}/`)) return undefined;
 	return to + trimmed.slice(from.length);
 }
-
-const identity = (uri: string) => uri;
 
 const trimSlash = (uri: string) => (uri.endsWith('/') ? uri.slice(0, -1) : uri);

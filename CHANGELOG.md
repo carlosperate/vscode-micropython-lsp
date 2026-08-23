@@ -1,5 +1,10 @@
 # Release Notes
 
+## v0.3.1 - 2026-08-24
+
+- Fixed issue where engine's VFS rejected colons from Windows paths, so
+  rebases path every root.
+ 
 ## v0.3.0 - 2026-08-23
 
 - Added CircuitPython stubs.

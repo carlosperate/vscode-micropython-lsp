@@ -36,6 +36,11 @@ describe('createUriMap, virtual workspace', () => {
 		expect(map.toServerUri('memfs:/welcome-old/main.py')).toBeUndefined();
 	});
 
+	it('matches a virtual root exactly, since that namespace is ours', () => {
+		// Only `file:` folds case. A provider is free to serve both spellings.
+		expect(map.toServerUri('memfs:/Welcome/main.py')).toBeUndefined();
+	});
+
 	it('leaves server URIs outside the server root alone', () => {
 		// Go-to-definition into a stub answers with the typeshed root, which is a
 		// real server path and must not be rewritten into the workspace.
@@ -69,20 +74,64 @@ describe('createUriMap, root shapes', () => {
 });
 
 describe('createUriMap, file workspace', () => {
-	// Desktop, where the workspace already speaks the server's language. Rewriting
-	// would be the only way to get it wrong.
+	// Desktop. A real path is transplanted like any other, because the engine
+	// never reaches a real filesystem and so gains nothing from seeing one.
 	const map = createUriMap('file:///home/me/proj');
 
-	it('passes both directions through untouched', () => {
-		expect(map.toServerUri('file:///home/me/proj/main.py')).toBe('file:///home/me/proj/main.py');
-		expect(map.toWorkspaceUri('file:///home/me/proj/main.py')).toBe('file:///home/me/proj/main.py');
+	it('transplants onto the server root', () => {
+		expect(map.serverRoot).toBe(SERVER_ROOT);
+		expect(map.toServerUri('file:///home/me/proj/main.py')).toBe(`${SERVER_ROOT}/main.py`);
 	});
 
-	it('reports the workspace root as the server root', () => {
-		expect(map.serverRoot).toBe('file:///home/me/proj');
+	it('leaves a path the server owns alone', () => {
+		expect(map.toWorkspaceUri('file:///typeshed/stdlib/builtins.pyi')).toBeUndefined();
 	});
 
-	it('passes through a path outside the workspace too', () => {
-		expect(map.toWorkspaceUri('file:///typeshed/stdlib/builtins.pyi')).toBe('file:///typeshed/stdlib/builtins.pyi');
+	// Legal names on macOS and Linux, and the engine throws on both rather than
+	// skipping, so the map refuses them and the mirror logs the skip.
+	it.each(['file:///home/me/proj/od%3Ad.py', 'file:///home/me/proj/we%3Aird/main.py'])(
+		'refuses a name the engine cannot key on (%s)',
+		(uri) => {
+			expect(map.toServerUri(uri)).toBeUndefined();
+		}
+	);
+
+	it('leaves a document outside the workspace to its caller', () => {
+		// `code2Protocol` falls back to the original, as it always did.
+		expect(map.toServerUri('file:///home/me/scratch/notes.py')).toBeUndefined();
+	});
+
+	// The bug this uniformity removes: a Windows root carries a drive letter, and
+	// the engine's filesystem refuses any path component holding a colon, so
+	// passing one through failed `initialize` with ENOENT and nothing analysed.
+	it.each([
+		['a drive letter', 'file:///c%3A/dev/proj'],
+		['an unencoded drive letter', 'file:///c:/dev/proj'],
+		['a UNC share', 'file://host/share/proj'],
+	])('transplants %s as well', (_name, root) => {
+		expect(createUriMap(root).serverRoot).toBe(SERVER_ROOT);
+		expect(createUriMap(root).toServerUri(`${root}/main.py`)).toBe(`${SERVER_ROOT}/main.py`);
+	});
+
+	// Dropping the second spelling reads as "no IntelliSense in this one file".
+	it('matches a `file:` root whatever case the document arrives in', () => {
+		const mixed = createUriMap('file:///c%3A/Dev/Proj');
+		expect(mixed.toServerUri('file:///c%3A/dev/proj/main.py')).toBe(`${SERVER_ROOT}/main.py`);
+		expect(mixed.toServerUri('file:///C%3A/DEV/PROJ/main.py')).toBe(`${SERVER_ROOT}/main.py`);
+	});
+
+	it('keeps the file\'s own spelling below the root', () => {
+		const mixed = createUriMap('file:///c%3A/Dev/Proj');
+		expect(mixed.toServerUri('file:///c%3A/dev/proj/lib/MyDriver.py')).toBe(`${SERVER_ROOT}/lib/MyDriver.py`);
+	});
+
+	it('still refuses a sibling that merely starts with the root, folded', () => {
+		expect(map.toServerUri('file:///home/me/PROJ-old/main.py')).toBeUndefined();
+	});
+
+	it('round-trips a Windows path needing escaping', () => {
+		const windows = createUriMap('file:///c%3A/dev/proj');
+		const uri = 'file:///c%3A/dev/proj/my%20folder/main.py';
+		expect(windows.toWorkspaceUri(windows.toServerUri(uri)!)).toBe(uri);
 	});
 });
