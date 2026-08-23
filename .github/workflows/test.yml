@@ -11,8 +11,16 @@ permissions:
 
 jobs:
   build-test:
-    name: Build & test
-    runs-on: ubuntu-latest
+    name: Build & test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          # xvfb needed for Linux desktop integration tests
+          - os: ubuntu-latest
+            xvfb: xvfb-run -a
     steps:
       - uses: actions/checkout@v7
 
@@ -34,4 +42,4 @@ jobs:
         run: npm run test:integration
 
       - name: Integration tests VS Code desktop
-        run: xvfb-run -a npm run test:integration:desktop
+        run: ${{ matrix.xvfb }} npm run test:integration:desktop
