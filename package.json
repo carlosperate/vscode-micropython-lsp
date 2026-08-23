@@ -3,7 +3,7 @@
 	"displayName": "MicroPython & CircuitPython IntelliSense",
 	"description": "Autocomplete, type checking and inline docs for MicroPython and CircuitPython boards. Works on desktop and in the browser, with no server backend.",
 	"publisher": "carlosperate",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"license": "MIT",
 	"icon": "assets/icon.png",
 	"engines": {

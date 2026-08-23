@@ -1,5 +1,12 @@
 # Release Notes
 
+## v0.3.0 - 2026-08-23
+
+- Added CircuitPython stubs.
+- Auto detect CircuitPython board based on the boot_out.txt file.
+- As there are many different CircuitPython boards, there is also a board
+  picker with easy fuzzy search to select the board you are using.
+
 ## v0.2.0 - 2026-08-17
 
 - Added MicroPython stubs.
