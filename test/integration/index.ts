@@ -5,7 +5,8 @@ import * as vscode from 'vscode';
 import { BrowserMessageReader, BrowserMessageWriter, createMessageConnection } from 'vscode-languageclient/browser';
 
 import { BOOT_OUT } from '../../client/src/boot-out';
-import { PRODUCT, TARGET_SECTION } from '../../client/src/config';
+import { detectEngines } from '../../client/src/competing';
+import { ENABLE_SECTION, PRODUCT, TARGET_SECTION } from '../../client/src/config';
 import { SILENT_LOGGER } from '../../client/src/log-level';
 import { GET_TARGET_COMMAND, SET_TARGET_COMMAND } from '../../client/src/target-api';
 import { SELECT_TARGET_COMMAND } from '../../client/src/target-ui';
@@ -143,6 +144,8 @@ export async function run(): Promise<void> {
 	await config.update('mirrorLogsToConsole', true, vscode.ConfigurationTarget.Global);
 
 	captureMirroredLogs();
+
+	await checkCompetingDetection();
 
 	// Started before the probe below, which is what actually wakes the extension,
 	// so this still measures activation rather than a call to an awake one.
@@ -698,6 +701,42 @@ async function checkColdActivation(ext: vscode.Extension<any>): Promise<void> {
 	record('calling an API command from cold activates the extension',
 		ext.isActive && typeof info?.id === 'string',
 		`${GET_TARGET_COMMAND} answered id "${info?.id}" and left isActive ${ext.isActive}`);
+}
+
+/**
+ * The mechanism competing-engine detection rests on, which only a real host can
+ * answer: a key somebody contributed reads back, and an invented one does not.
+ * `extensions.all` cannot serve, since it answers for this host alone, and that
+ * is recorded in `CLAUDE.md` rather than asserted here, where nothing competing
+ * is installed for it to be wrong about.
+ */
+async function checkCompetingDetection(): Promise<void> {
+	const config = vscode.workspace.getConfiguration();
+
+	// The controls are the point: without them "everything answers true" reads as
+	// detection working when it would actually warn about engines nobody has.
+	const invented = ['nobody.contributes.this', 'python.notAKeyPylanceHas'];
+	record('an uncontributed key has no schema default, so a key with one has a live owner',
+		invented.every((key) => config.inspect(key)?.defaultValue === undefined),
+		`${invented.join(' and ')} both answer defaultValue === undefined`);
+
+	record('our own contributed key is visible through the same read',
+		config.inspect(ENABLE_SECTION)?.defaultValue !== undefined,
+		`${ENABLE_SECTION} answers defaultValue ${JSON.stringify(config.inspect(ENABLE_SECTION)?.defaultValue)}`);
+
+	// The stale-key case is deliberately not exercised here: `update()` refuses an
+	// unregistered key outright ("is not a registered configuration"), so it can
+	// only arise from a hand-edited settings.json or an uninstalled extension.
+	// `competing.test.ts` covers the reader for it instead.
+
+	// Nothing competing is installed in either harness, so this is the state the
+	// rest of the gate runs in and the reason its hovers are ours alone.
+	const found = detectEngines({
+		contributes: (key: string) => config.inspect(key)?.defaultValue !== undefined,
+		get: (key: string) => config.get(key),
+	});
+	record('no competing engine is installed in the harness', found.length === 0,
+		found.length ? `unexpectedly found ${found.map((e) => e.name).join(', ')}` : 'none of the five probe keys is contributed here');
 }
 
 /**

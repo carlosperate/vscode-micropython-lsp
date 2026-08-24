@@ -1,5 +1,6 @@
 import { ExtensionContext, ProgressLocation, Uri, window, workspace } from 'vscode';
 
+import { type Competing, initCompeting } from './competing-ui';
 import { ENABLE_SECTION, isEnabled, PRODUCT, TARGET_SECTION } from './config';
 import { detectBoard, effectiveTarget, initDetection, watchBootOut } from './detect';
 import { clientChannel, initLogging, logger } from './log';
@@ -17,6 +18,7 @@ let engineUrls: EngineUrls;
 let readStub: ReadStub;
 /** One catalogue read, shared by the status bar, the commands and each session. */
 let targets: Targets;
+let competing: Competing | undefined;
 /** Serialises the enable and target transitions, which can otherwise interleave. */
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -62,6 +64,9 @@ export async function activate(context: ExtensionContext) {
 	context.subscriptions.push(
 		watchBootOut(readStub, () => {
 			targetUi.refresh();
+			// A board arriving is what makes this board work, so it is also what
+			// decides whether a competing engine is worth mentioning.
+			competing?.refresh();
 			void enqueue(applyTarget).catch((error) => logger.error(`could not apply the detected board: ${String(error)}`));
 		})
 	);
@@ -69,6 +74,11 @@ export async function activate(context: ExtensionContext) {
 	// The same path as a later toggle, and awaited, so a failure to start still
 	// fails activation the way VS Code expects.
 	await enqueue(syncEnabled);
+
+	// After the start, and never awaited: it can raise a toast that waits for a
+	// click, and nothing it asks about changes what we analyse.
+	competing = initCompeting(context);
+	context.subscriptions.push(competing);
 
 	// Test seam, not a public API. Getters, because a restart replaces both.
 	return {

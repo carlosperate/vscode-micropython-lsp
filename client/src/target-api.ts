@@ -1,8 +1,9 @@
 /**
  * The seam another extension calls: one that knows which board is plugged in
- * asks for it here rather than writing our setting itself. Both commands are
- * contributed in `package.json`, which is what gives them an implicit
- * `onCommand` activation event, so a caller needs no ordering contract with us.
+ * asks for it here rather than writing our setting itself. Neither command is in
+ * `contributes.commands`, which would list it in the Keyboard Shortcuts editor;
+ * each has an explicit `onCommand:` activation event instead, and those are the
+ * only reason calling one from cold wakes us. Do not remove them.
  */
 
 import { commands, ConfigurationTarget, Disposable } from 'vscode';

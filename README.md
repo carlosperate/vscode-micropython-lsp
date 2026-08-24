@@ -72,8 +72,13 @@ disable them for your project.
 
 VS Code does not have a setting to pick a single language server, so each of the
 others has to be switched off individually.
-To disable the most common Python extensions, add this to your project's
-`.vscode/settings.json` file:
+
+**This extension can** detect this and **offer to switch off other Python**
+**extensions for a project.** 
+The setting is saved in the project workspace settings and nothing is ever
+written without you requesting it.
+
+You can also do this manually in your project's `.vscode/settings.json` file:
 
 ```jsonc
 {
@@ -93,8 +98,8 @@ To disable the most common Python extensions, add this to your project's
 }
 ```
 
-You can also enable/disable this specialised MicroPython/CircuitPython
-Python extension with this setting in your global or workspace settings:
+You can also enable/disable this MicroPython/CircuitPython extension with this
+setting in your global or workspace settings:
 
 ```json
 {

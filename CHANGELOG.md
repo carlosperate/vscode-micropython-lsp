@@ -1,10 +1,16 @@
 # Release Notes
 
+## v0.4.0 - Unreleased
+
+- Automatically detect if other Python extensions are also checking the project
+  for errors and offering a simple way to disable them in the project settings.
+  This is to avoid false positives on MicroPython/CircuitPython code.
+
 ## v0.3.1 - 2026-08-24
 
 - Fixed issue where engine's VFS rejected colons from Windows paths, so
   rebases path every root.
- 
+
 ## v0.3.0 - 2026-08-23
 
 - Added CircuitPython stubs.
