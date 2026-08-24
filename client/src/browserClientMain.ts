@@ -3,6 +3,7 @@ import { ExtensionContext, ProgressLocation, Uri, window, workspace } from 'vsco
 import { type Competing, initCompeting } from './competing-ui';
 import { ENABLE_SECTION, isEnabled, PRODUCT, TARGET_SECTION } from './config';
 import { detectBoard, effectiveTarget, initDetection, watchBootOut } from './detect';
+import { shouldAnalyse, watchForBoardCode } from './dormant';
 import { clientChannel, initLogging, logger } from './log';
 import { AnalysisSession } from './session';
 import { createCatalogueCache, type ReadStub, type Targets } from './target';
@@ -48,6 +49,9 @@ export async function activate(context: ExtensionContext) {
 				void enqueue(syncEnabled).catch((error) => logger.error(`could not apply ${ENABLE_SECTION}: ${String(error)}`));
 			}
 			if (event.affectsConfiguration(TARGET_SECTION)) {
+				// Both: a board picked while dormant has no session for `applyTarget`
+				// to rebuild, so `syncEnabled` is what starts one.
+				void enqueue(syncEnabled).catch((error) => logger.error(`could not apply ${TARGET_SECTION}: ${String(error)}`));
 				void enqueue(applyTarget).catch((error) => logger.error(`could not apply ${TARGET_SECTION}: ${String(error)}`));
 			}
 		})
@@ -64,16 +68,30 @@ export async function activate(context: ExtensionContext) {
 	context.subscriptions.push(
 		watchBootOut(readStub, () => {
 			targetUi.refresh();
-			// A board arriving is what makes this board work, so it is also what
-			// decides whether a competing engine is worth mentioning.
+			// A board arriving is what makes this board work, so it also decides
+			// whether we analyse and whether a competing engine is worth mentioning.
 			competing?.refresh();
+			void enqueue(syncEnabled).catch((error) => logger.error(`could not apply the detected board: ${String(error)}`));
 			void enqueue(applyTarget).catch((error) => logger.error(`could not apply the detected board: ${String(error)}`));
+		})
+	);
+
+	// Before the first start: it decides whether there is one, and its own first
+	// look at the open files is what wakes an untouched `auto` in a board project.
+	context.subscriptions.push(
+		watchForBoardCode(() => {
+			// Board code is also what gives the conflict prompt its standing.
+			competing?.refresh();
+			void enqueue(syncEnabled).catch((error) => logger.error(`could not start: ${String(error)}`));
 		})
 	);
 
 	// The same path as a later toggle, and awaited, so a failure to start still
 	// fails activation the way VS Code expects.
 	await enqueue(syncEnabled);
+	// `syncEnabled` returns silently when there is nothing to change, so without
+	// this a dormant start says nothing at all in the one place a user is told to look.
+	if (!session) logger.info(`${PRODUCT} is dormant: no board is chosen and nothing open imports one`);
 
 	// After the start, and never awaited: it can raise a toast that waits for a
 	// click, and nothing it asks about changes what we analyse.
@@ -124,17 +142,19 @@ function stubReader(context: ExtensionContext): ReadStub {
  * build a second session over the top of one that is merely mid-restart.
  */
 async function syncEnabled(): Promise<void> {
-	const enabled = isEnabled();
+	const wanted = isEnabled() && shouldAnalyse();
 	const running = session !== undefined;
-	if (enabled === running) return;
+	if (wanted === running) return;
 
-	if (!enabled) {
-		logger.info(`${ENABLE_SECTION} = false; stopping the language server`);
+	if (!wanted) {
+		logger.info(isEnabled()
+			? 'the board was cleared and nothing open imports one; stopping the language server'
+			: `${ENABLE_SECTION} = false; stopping the language server`);
 		await stopSession();
 		return;
 	}
 
-	logger.info(`${ENABLE_SECTION} = true; starting the language server`);
+	logger.info('starting the language server');
 	await startSession();
 }
 

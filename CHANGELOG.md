@@ -5,6 +5,9 @@
 - Automatically detect if other Python extensions are also checking the project
   for errors and offering a simple way to disable them in the project settings.
   This is to avoid false positives on MicroPython/CircuitPython code.
+- On "auto" board detection, the extension will only show messages about other
+  Python extensions interfering when the project has been automatically
+  detected as MicroPython/CircuitPython.
 
 ## v0.3.1 - 2026-08-24
 

@@ -74,9 +74,9 @@ VS Code does not have a setting to pick a single language server, so each of the
 others has to be switched off individually.
 
 **This extension can** detect this and **offer to switch off other Python**
-**extensions for a project.** 
+**extensions for a MicroPython/Circuitython project.**
 The setting is saved in the project workspace settings and nothing is ever
-written without you requesting it.
+written without your request.
 
 You can also do this manually in your project's `.vscode/settings.json` file:
 

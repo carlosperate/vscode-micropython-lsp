@@ -22,16 +22,15 @@ import {
 	type Engine,
 	ENGINES,
 	headingLine,
-	importsBoardModule,
 	planComment,
 	README_SECTION,
 	silenceFor,
 	suppressionKey,
 } from './competing';
 import { ENABLE_SECTION, isEnabled, PRODUCT, SECTION, settings, TARGET_KEY, TARGET_SECTION } from './config';
-import { detectedBoard, effectiveTarget } from './detect';
+import { detectedBoard } from './detect';
+import { boardCodeSeen, shouldAnalyse } from './dormant';
 import { logger } from './log';
-import { AUTO_TARGET } from './target';
 
 /**
  * Telling the user another Python engine is answering for the same file.
@@ -103,14 +102,25 @@ export function initCompeting(context: ExtensionContext): Competing {
 			// `enable` decides both whether to speak at all and whether to draw it.
 			if (event.affectsConfiguration(ENABLE_SECTION)) void evaluate(context);
 		}),
-		// `evaluate`, not `render`: `boardProject` reads the open file's imports, so
-		// switching editors changes the answer and not just whether to draw it.
-		window.onDidChangeActiveTextEditor(() => void evaluate(context)),
-		// A language-mode change re-opens the document, and no other event reports it.
-		workspace.onDidOpenTextDocument(() => void evaluate(context))
+		window.onDidChangeActiveTextEditor(() => render()),
+		// A Python document is the one thing that can turn board code up; anything
+		// else the workbench opens only changes whether the item is drawn.
+		workspace.onDidOpenTextDocument((document) => {
+			if (document.languageId === 'python') void evaluate(context);
+			else render();
+		})
 	);
 
-	return { refresh: () => void evaluate(context), dispose: () => disposable.dispose() };
+	return {
+		refresh: () => void evaluate(context),
+		dispose: () => {
+			// Or a reactivation in the same host skips a toast for a conflict this
+			// session has not shown.
+			standing = announced = store = undefined;
+			asking = acting = false;
+			disposable.dispose();
+		},
+	};
 }
 
 /**
@@ -125,11 +135,12 @@ function boardProject(): boolean {
 	// Also the setting a user flips *because* they want the other one, and the
 	// write would put it back.
 	if (!isEnabled()) return false;
-	if (effectiveTarget() === AUTO_TARGET) return false;
+	// Dormant means no errors of ours to defend, and asking the same question twice
+	// is how the two got to disagree.
+	if (!shouldAnalyse()) return false;
 	if (settings().inspect(TARGET_KEY)?.workspaceValue !== undefined) return true;
 	if (detectedBoard()) return true;
-	const document = window.activeTextEditor?.document;
-	return document?.languageId === 'python' && importsBoardModule(document.getText());
+	return boardCodeSeen();
 }
 
 /** The board picker's rule: a conflict about checking Python is moot while nobody looks at any. */

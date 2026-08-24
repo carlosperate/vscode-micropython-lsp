@@ -69,10 +69,19 @@ export interface ConfigReader {
 	get(key: string): unknown;
 }
 
-/** Already standing down: every setting we would write is the value we would write. */
+/**
+ * Already standing down: every setting we would write is already in force.
+ *
+ * The dual of `merge`, and they have to stay one idea: it appends to an ignore
+ * list, so demanding an exact match here meant clicking the button never cleared
+ * the warning for anyone who already had entries in one.
+ */
 function isQuiet(config: ConfigReader, engine: Engine): boolean {
-	return Object.entries(engine.silence)
-		.every(([key, value]) => JSON.stringify(config.get(key)) === JSON.stringify(value));
+	return Object.entries(engine.silence).every(([key, wanted]) => {
+		const current = config.get(key);
+		if (!Array.isArray(wanted)) return JSON.stringify(current) === JSON.stringify(wanted);
+		return Array.isArray(current) && wanted.every((entry) => current.includes(entry));
+	});
 }
 
 /**
@@ -132,23 +141,6 @@ function merge(existing: unknown, wanted: unknown): unknown {
  */
 export function suppressionKey(workspace: string, engines: readonly Engine[]): string {
 	return `${workspace}::${engines.map((engine) => engine.name).sort().join(',')}`;
-}
-
-/**
- * Names no desktop Python program imports, so seeing one is board code.
- *
- * Deliberately short and exclusive. `time` and `os` exist on a board and on a
- * laptop, so they say nothing; these say the file is for hardware.
- */
-const BOARD_IMPORTS = [
-	'machine', 'microbit', 'board', 'digitalio', 'analogio', 'busio', 'pulseio',
-	'neopixel', 'micropython', 'circuitpython', 'ulab', 'pyb',
-];
-
-/** Whether a file's imports mark it as written for a board. */
-export function importsBoardModule(source: string): boolean {
-	return BOARD_IMPORTS.some((name) =>
-		new RegExp(`^[^\\S\\n]*(?:import\\s+${name}\\b|from\\s+${name}[\\s.])`, 'm').test(source));
 }
 
 /** The README section `Show me how` opens. A test pins it against the file. */

@@ -152,10 +152,22 @@ export async function run(): Promise<void> {
 	const activateStarted = Date.now();
 	await checkColdActivation(ext);
 	const api = await ext.activate();
-	const activateMs = Date.now() - activateStarted;
 	assert(ext.isActive, `${EXTENSION_ID} failed to activate`);
-	const client = api?.client;
-	assert(client, 'activate() did not return the language client');
+
+	// Dormancy, and it can only be read here: the target is unset and no Python
+	// file is open yet, which is an ordinary Python project as far as we can tell.
+	record('an untouched auto starts no language server', api?.client === undefined,
+		'no worker and no engine fetch until something says this is board work');
+
+	// The bench is a board project and `main.py` is what says so. Opening it here
+	// is not a workaround: activation is `onLanguage:python`, so in a real session
+	// the file that woke us is already open, while the gate wakes us by command.
+	const bench = vscode.workspace.workspaceFolders?.[0]?.uri;
+	assert(bench, 'no workspace folder; the harness should mount test/workspace/');
+	await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.joinPath(bench, 'main.py')));
+	const client = await waitFor(async () => api?.client, (found) => Boolean(found));
+	const activateMs = Date.now() - activateStarted;
+	assert(client, 'no language client after opening a file that imports board modules');
 	record('extension activates and the language client starts', true,
 		`foreground worker booted and the LSP handshake completed in ${activateMs} ms`);
 

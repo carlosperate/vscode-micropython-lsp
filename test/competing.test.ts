@@ -10,7 +10,6 @@ import {
 	type Engine,
 	ENGINES,
 	headingLine,
-	importsBoardModule,
 	planComment,
 	README_SECTION,
 	silenceFor,
@@ -86,6 +85,23 @@ describe('detectEngines', () => {
 	// must not conjure a warning naming an extension that is gone.
 	it('ignores a setting whose extension is no longer installed', () => {
 		expect(detectEngines(stale({ 'python.languageServer': 'Jedi' }))).toEqual([]);
+	});
+
+	// The invariant the whole design rests on: what the button writes must be what
+	// detection reads as quiet. It was not, for anyone with an ignore list already,
+	// because the write appends to one and this demanded an exact match.
+	it('is silenced by exactly what the button writes, existing entries and all', () => {
+		for (const before of [
+			{ 'pyright.disableLanguageServices': false },
+			{ 'pyright.disableLanguageServices': false, 'python.analysis.ignore': ['generated/**'] },
+			{ 'python.languageServer': 'Default', 'python.analysis.ignore': [] },
+			{ 'basedpyright.disableLanguageServices': false, 'basedpyright.analysis.ignore': ['vendor/**'] },
+		]) {
+			const found = detectEngines(reader(before));
+			expect(found.length).toBeGreaterThan(0);
+			const written = silenceFor(found, ENABLE_KEY, (key) => (before as Record<string, unknown>)[key]);
+			expect(detectEngines(reader({ ...before, ...written }))).toEqual([]);
+		}
 	});
 
 	it('reports only the ones installed, out of several', () => {
@@ -211,40 +227,6 @@ describe('describeConflict', () => {
 		const many = describeConflict([engine('Pylance'), engine('ty')]).status;
 		expect(one).toBe('Incorrect Python errors');
 		expect(many).toBe(one);
-	});
-});
-
-/**
- * The guard that stops us telling a desktop Python user to turn off the engine
- * that is right for them.
- */
-describe('importsBoardModule', () => {
-	it('recognises both import forms', () => {
-		expect(importsBoardModule('from microbit import display\n')).toBe(true);
-		expect(importsBoardModule('import machine\n')).toBe(true);
-		expect(importsBoardModule('from board import LED\n')).toBe(true);
-		expect(importsBoardModule('import digitalio, board\n')).toBe(true);
-	});
-
-	it('says no to a desktop Python file', () => {
-		const desktop = 'import os\nimport sys\nfrom pathlib import Path\nimport requests\n';
-		expect(importsBoardModule(desktop)).toBe(false);
-	});
-
-	// The whole list is names no laptop program has, so a shared one must not
-	// creep in: `time` and `os` exist on a board too and prove nothing.
-	it('is not fooled by a name that merely contains one', () => {
-		expect(importsBoardModule('import machinery\n')).toBe(false);
-		expect(importsBoardModule('from boardgame import Deck\n')).toBe(false);
-		expect(importsBoardModule('import neopixel_spi_thing\n')).toBe(false);
-	});
-
-	it('ignores the word appearing anywhere but an import', () => {
-		expect(importsBoardModule('# machine learning notes\nprint("board")\n')).toBe(false);
-	});
-
-	it('finds an import further down the file', () => {
-		expect(importsBoardModule('import os\n\ndef go():\n    pass\n\nimport board\n')).toBe(true);
 	});
 });
 
