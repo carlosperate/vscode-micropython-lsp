@@ -92,6 +92,9 @@ function isQuiet(config: ConfigReader, engine: Engine): boolean {
  * against every off switch an engine has, since Pyright keeps reporting errors
  * with `disableLanguageServices` alone.
  */
+/** Not just the probe: the write lands one key at a time, and the last one silences. */
+export const watchedKeys = (engine: Engine): string[] => [engine.probe, ...Object.keys(engine.silence)];
+
 export function detectEngines(config: ConfigReader, engines: readonly Engine[] = ENGINES): readonly Engine[] {
 	return engines
 		.filter((engine) => config.contributes(engine.probe) && !isQuiet(config, engine))

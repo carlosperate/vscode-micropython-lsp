@@ -14,6 +14,7 @@ import {
 	README_SECTION,
 	silenceFor,
 	suppressionKey,
+	watchedKeys,
 } from '../client/src/competing';
 
 const ENABLE_KEY = 'micropython-lsp.enable';
@@ -308,5 +309,15 @@ describe('the README settings block', () => {
 		// block a user copies is the competitors' keys alone.
 		delete everything[ENABLE_KEY];
 		expect(documented()).toEqual(everything);
+	});
+});
+
+describe('watchedKeys', () => {
+	// Watching the probe alone left the warning up until a reload.
+	it('covers every key that can silence an engine', () => {
+		for (const engine of ENGINES) {
+			expect(watchedKeys(engine)).toContain(engine.probe);
+			for (const key of Object.keys(engine.silence)) expect(watchedKeys(engine)).toContain(key);
+		}
 	});
 });

@@ -26,6 +26,7 @@ import {
 	README_SECTION,
 	silenceFor,
 	suppressionKey,
+	watchedKeys,
 } from './competing';
 import { ENABLE_SECTION, isEnabled, PRODUCT, SECTION, settings, TARGET_KEY, TARGET_SECTION } from './config';
 import { detectedBoard } from './detect';
@@ -98,7 +99,9 @@ export function initCompeting(context: ExtensionContext): Competing {
 			// The target too: choosing a board is what gives us standing to say
 			// another engine is wrong, and clearing it takes that standing away.
 			if (event.affectsConfiguration(TARGET_SECTION) ||
-				ENGINES.some((engine) => event.affectsConfiguration(engine.probe))) void evaluate(context);
+				ENGINES.some((engine) => watchedKeys(engine).some((key) => event.affectsConfiguration(key)))) {
+				void evaluate(context);
+			}
 			// `enable` decides both whether to speak at all and whether to draw it.
 			if (event.affectsConfiguration(ENABLE_SECTION)) void evaluate(context);
 		}),
@@ -152,7 +155,10 @@ function render(): void {
 
 async function evaluate(context: ExtensionContext): Promise<void> {
 	const project = identity();
-	const found = boardProject() ? detectEngines(configReader()) : [];
+	const board = boardProject();
+	const found = board ? detectEngines(configReader()) : [];
+	// Which half said no, since "nothing found" and "not board work" look alike.
+	logger.trace(`competing: boardProject=${board}, found=${found.map((e) => e.name).join(', ') || 'none'}`);
 	const key = suppressionKey(project ?? NO_FOLDER, found);
 
 	// Acting on it, by our button or by hand, is what takes this away again.
