@@ -291,8 +291,8 @@ describe('the README settings block', () => {
 	const readme = readFileSync(fileURLToPath(new URL('../README.md', import.meta.url)), 'utf8');
 
 	/** The one ```jsonc block, minus its comments, which are the grouping. */
-	function documented(): Record<string, unknown> {
-		const block = /```jsonc\n([\s\S]*?)```/.exec(readme);
+	function documented(markdown = readme): Record<string, unknown> {
+		const block = /```jsonc\r?\n([\s\S]*?)```/.exec(markdown);
 		if (!block) throw new Error('README.md has no jsonc settings block');
 		return JSON.parse(block[1].replace(/^\s*\/\/.*$/gm, '')) as Record<string, unknown>;
 	}
@@ -303,12 +303,14 @@ describe('the README settings block', () => {
 		expect(headingLine(readme, README_SECTION)).toBeDefined();
 	});
 
-	it('documents exactly what the button writes', () => {
+	it('documents exactly what the button writes with either line ending', () => {
 		const everything = silenceFor(ENGINES, ENABLE_KEY);
 		// `enable` is ours and the README explains it in its own section, so the
 		// block a user copies is the competitors' keys alone.
 		delete everything[ENABLE_KEY];
-		expect(documented()).toEqual(everything);
+		for (const newline of ['\n', '\r\n']) {
+			expect(documented(readme.replace(/\r?\n/g, newline))).toEqual(everything);
+		}
 	});
 });
 
