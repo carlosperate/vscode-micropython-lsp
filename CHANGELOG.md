@@ -1,13 +1,14 @@
 # Release Notes
 
-## v0.4.0 - Unreleased
+## v0.4.0 - 2026-08-27
 
 - Automatically detect if other Python extensions are also checking the project
-  for errors and offering a simple way to disable them in the project settings.
-  This is to avoid false positives on MicroPython/CircuitPython code.
+  for errors and offer a simple way to disable them in a per-project setting.
+  To avoid false positives on MicroPython/CircuitPython code from cPython extension.
 - On "auto" board detection, the extension will only show messages about other
   Python extensions interfering when the project has been automatically
   detected as MicroPython/CircuitPython.
+- Updated icon with more internal padding and better pin alignment.
 
 ## v0.3.1 - 2026-08-24
 
