@@ -3,7 +3,7 @@
  *
  * - no arguments, `npm run desktop`: open the bench interactively, the
  *   counterpart of `npm run chrome`.
- * - `--gate`, `npm run test:integration:desktop`: run the integration gate,
+ * - `--integration`, `npm run test:integration:desktop`: run the integration tests,
  *   the same bundle `npm run test:integration` runs under VS Code Web.
  *
  * Both run a VS Code downloaded into `.vscode-test/`, with an extensions directory
@@ -31,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
 const bench = path.join(root, 'test', 'workspace');
-const gate = process.argv.includes('--gate');
+const integration = process.argv.includes('--integration');
 
 /**
  * The Copilot sign-in modal is not covered by `--disable-extensions`: it comes
@@ -69,26 +69,26 @@ const tooDeep = (dir) =>
 /**
  * The two modes must not share a profile, and it leaks both ways.
  *
- * The gate writes user settings of its own (`logLevel`, `mirrorLogsToConsole`) and
+ * The integration run writes user settings of its own (`logLevel`, `mirrorLogsToConsole`) and
  * toggles `micropython-lsp.enable` off and on. A shared profile therefore leaves
- * `trace` on for every later interactive session, and a gate run that dies
+ * `trace` on for every later interactive session, and an integration run that dies
  * mid-toggle leaves `enable: false` behind and fails the *next* run before it
  * starts. Restored editors travel the same way: an interactive session that left
  * `helper.py` open would silently invalidate the closed-module check.
  *
- * So the gate gets a throwaway profile, and only the interactive run keeps a
+ * So the integration run gets a throwaway profile, and only the interactive run keeps a
  * persistent one, which is what lets a raised log level survive until it is lowered.
  *
  * The throwaway one goes in the system temp dir and keeps a short prefix on purpose:
  * VS Code opens a socket at `<user-data-dir>/1.xx-main.sock` against a
  * 103-character platform limit, and a long path fails with an opaque `listen EINVAL`.
  * Measured here too: a deeply nested `TMPDIR`, which some CI images have, crosses
- * that limit on its own and would fail the gate with nothing explaining why.
+ * that limit on its own and would fail the integration run with nothing explaining why.
  */
-const userDataDir = gate ? gateProfile() : interactiveProfile();
+const userDataDir = integration ? integrationProfile() : interactiveProfile();
 
-function gateProfile() {
-	const throwaway = fs.mkdtempSync(path.join(os.tmpdir(), 'mplsp-gate-'));
+function integrationProfile() {
+	const throwaway = fs.mkdtempSync(path.join(os.tmpdir(), 'mplsp-integration-'));
 	if (!fits(throwaway)) throw tooDeep(throwaway);
 	return throwaway;
 }
@@ -122,9 +122,9 @@ function interactiveProfile() {
 
 seedSettings(userDataDir);
 
-// Alongside the user data, so the gate's is thrown away with it: an extension
-// installed during an interactive session must not turn up in a gate run.
-const extensionsDir = gate
+// Alongside the user data, so the integration run's is thrown away with it: an extension
+// installed during an interactive session must not turn up in an integration run.
+const extensionsDir = integration
 	? path.join(userDataDir, 'extensions')
 	: path.join(root, '.vscode-test', 'extensions');
 
@@ -137,8 +137,8 @@ const launchArgs = [
 	bench,
 ];
 
-if (gate) {
-	// The gate's own bundle, unchanged. It is built for the browser and that is
+if (integration) {
+	// The integration run's own bundle, unchanged. It is built for the browser and that is
 	// correct here too: for an extension with no `main`, a script loaded through
 	// `--extensionTestsPath` runs in the **web worker** extension host, with DOM
 	// `Worker` and `importScripts` and no `process`. So one bundle serves both hosts.
@@ -149,7 +149,7 @@ if (gate) {
 			launchArgs,
 		});
 	} catch (error) {
-		// The gate reports its own failures line by line, so a stack trace on top of
+		// The integration run reports its own failures line by line, so a stack trace on top of
 		// them only buries the part worth reading.
 		console.error(error instanceof Error ? error.message : String(error));
 		process.exitCode = 1;

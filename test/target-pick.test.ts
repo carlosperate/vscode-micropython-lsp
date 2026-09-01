@@ -187,8 +187,8 @@ describe('chooseWriteScope', () => {
 });
 
 /**
- * Where a link is clickable. That the id matches the one the code registers is a
- * gate check, where the constant itself can be imported.
+ * Where a link is clickable. That the id matches the one the code registers is an
+ * integration check, where the constant itself can be imported.
  */
 describe('manifest', () => {
 	it('links the setting to the picker, and only from where links are clickable', async () => {

@@ -86,7 +86,7 @@ export function describeTarget(targets: readonly Target[], id: string, detected?
 			return {
 				text: `auto (${splitLabel(board.label).board})`,
 				tooltip:
-					`Detected ${board.label} from ${BOOT_OUT}, and analysing against it. ` +
+					`Detected ${board.label} from ${BOOT_OUT}, and analysing for it. ` +
 					'The board setting is still "auto", so plugging in a different board follows it. ' +
 					'Click to choose a board yourself.',
 			};
@@ -100,7 +100,7 @@ export function describeTarget(targets: readonly Target[], id: string, detected?
 
 	return {
 		text: splitLabel(target.label).board,
-		tooltip: `Analysing against ${target.label} (${target.id}). Click to choose a different board.`,
+		tooltip: `Analysing for ${target.label} (${target.id}). Click to choose a different board.`,
 	};
 }
 

@@ -467,7 +467,7 @@ function reportBorrowedMembers(docs) {
 	console.log(`  ${'-'.padEnd(width)}  ${rows.length} module(s) where valid code may be flagged.`);
 	console.log(`  ${''.padEnd(width)}  ${extras} name(s) the stubs carry that the docs do not mention, which is what`);
 	console.log(`  ${''.padEnd(width)}  borrowing CPython-shaped stubs costs and is not per-name actionable.`);
-	console.log('  Both sides are parsed approximately, so treat this as a reading list, not a gate.\n');
+	console.log('  Both sides are parsed approximately, so treat this as a reading list, not a blocking check.\n');
 }
 
 /** Everything this project assumes about an upstream, in one run. */

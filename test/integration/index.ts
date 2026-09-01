@@ -47,7 +47,7 @@ const results: Result[] = [];
 
 function record(name: string, ok: boolean, detail: string): void {
 	results.push({ name, ok, detail });
-	console.log(`[gate] ${ok ? 'PASS' : 'FAIL'}  ${name}\n[gate]       ${detail}`);
+	console.log(`[integration] ${ok ? 'PASS' : 'FAIL'}  ${name}\n[integration]       ${detail}`);
 }
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -120,7 +120,7 @@ const serverAnswered = (text: string | undefined) =>
 const PROBE_SOURCE = [
 	'import sys',
 	'from mod_probe import probe',
-	'from gate_late import LATE',
+	'from itest_late import LATE',
 	'',
 	'check_stdlib = sys.maxsize',
 	'check_sibling = probe',
@@ -161,7 +161,7 @@ export async function run(): Promise<void> {
 
 	// The bench is a board project and `main.py` is what says so. Opening it here
 	// is not a workaround: activation is `onLanguage:python`, so in a real session
-	// the file that woke us is already open, while the gate wakes us by command.
+	// the file that woke us is already open, while the integration tests wake us by command.
 	const bench = vscode.workspace.workspaceFolders?.[0]?.uri;
 	assert(bench, 'no workspace folder; the harness should mount test/workspace/');
 	await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.joinPath(bench, 'main.py')));
@@ -187,8 +187,8 @@ export async function run(): Promise<void> {
 	// seeded URI outside pyright's project root on any path needing escaping.
 	const workspaceBase = root.toString().replace(/\/$/, '');
 	serverRoot = createUriMap(workspaceBase).serverRoot;
-	console.log(`[gate] workspace root: ${workspaceBase}`);
-	console.log(`[gate] server root:    ${serverRoot}`);
+	console.log(`[integration] workspace root: ${workspaceBase}`);
+	console.log(`[integration] server root:    ${serverRoot}`);
 
 	// First, before anything is seeded: this is the state a user is actually in
 	// when they open a file in a fresh session.
@@ -208,11 +208,11 @@ export async function run(): Promise<void> {
 	// reports as its workspace folder and therefore what the mirror will use.
 	// Other schemes may also happen to work, but asserting on that mostly measures
 	// pyright's import caching rather than anything we control.
-	const base = `${serverRoot}/gate`;
+	const base = `${serverRoot}/itest`;
 
 	// Created but never given content. Stub delivery depends on this staying
 	// empty: there is no content channel after initialize.
-	await client.sendNotification('pyright/createFile', { uri: `${base}/gate_late.py`, kind: 'create' });
+	await client.sendNotification('pyright/createFile', { uri: `${base}/itest_late.py`, kind: 'create' });
 	await seed(client, `${base}/mod_probe.py`, MOD_PROBE_SOURCE);
 	await seed(client, `${base}/probe.py`, PROBE_SOURCE);
 
@@ -272,9 +272,9 @@ export async function run(): Promise<void> {
 }
 
 /**
- * Remove what a gate run owns in the bench. Both patterns are gitignored, so a
+ * Remove what an integration run owns in the bench. Both patterns are gitignored, so a
  * leftover is invisible to `git status` and decides the next run: a `boot_out.txt`
- * puts the whole run on that board, and a `gate_created.py` already there is
+ * puts the whole run on that board, and an `itest_created.py` already there is
  * mirrored by the initial scan, so `checkWatcher` passes with no watcher involved.
  */
 async function clearBenchStrays(): Promise<void> {
@@ -289,14 +289,14 @@ async function clearBenchStrays(): Promise<void> {
 	}
 
 	// The two patterns `.gitignore` names, which is the definition of "ours".
-	const strays = entries.map(([name]) => name).filter((name) => name === BOOT_OUT || /^gate_.*\.py$/.test(name));
+	const strays = entries.map(([name]) => name).filter((name) => name === BOOT_OUT || /^itest_.*\.py$/.test(name));
 	for (const name of strays) {
 		try {
 			await vscode.workspace.fs.delete(vscode.Uri.joinPath(folder, name));
 		} catch (error) {
 			throw new Error(`a leftover ${name} is in the bench workspace and could not be removed: ${String(error)}`);
 		}
-		console.log(`[gate] removed a leftover ${name}`);
+		console.log(`[integration] removed a leftover ${name}`);
 	}
 }
 
@@ -305,7 +305,7 @@ async function clearBenchStrays(): Promise<void> {
  * reload and without writing anything.
  *
  * The watcher is the only reason this is testable from here at all: detection
- * otherwise runs once, at activation, long before the gate reaches this.
+ * otherwise runs once, at activation, long before the integration tests reach this.
  */
 async function checkBoardDetection(root: vscode.Uri): Promise<void> {
 	const bootOut = vscode.Uri.joinPath(root, BOOT_OUT);
@@ -361,7 +361,7 @@ async function checkBoardDetection(root: vscode.Uri): Promise<void> {
  * something appearing; "clean" is true of an unanalysed file too.
  */
 async function checkTypeCheckingMode(root: vscode.Uri): Promise<void> {
-	const probe = vscode.Uri.joinPath(root, 'gate_strictness.py');
+	const probe = vscode.Uri.joinPath(root, 'itest_strictness.py');
 	const source = 'def f(x):\n    return x\n';
 	try {
 		await vscode.workspace.fs.writeFile(probe, new TextEncoder().encode(source));
@@ -441,7 +441,7 @@ async function checkCompiledLibraries(root: vscode.Uri): Promise<void> {
  * failure, and the number is only useful against itself over time.
  */
 async function checkTypingKeepsUp(client: any): Promise<void> {
-	const uri = `${serverRoot}/gate/perf.py`;
+	const uri = `${serverRoot}/itest/perf.py`;
 	await seed(client, uri, 'import sys\n');
 
 	const latencies: number[] = [];
@@ -501,7 +501,7 @@ async function checkEngineLoadFailure(ext: vscode.Extension<any>): Promise<void>
 }
 
 /**
- * The typeshed bypass gate: does a replacement typeshed root displace the embedded one?
+ * The typeshed bypass check: does a replacement typeshed root displace the embedded one?
  *
  * Both delivery mechanisms are read at `initialize`, so neither can be tested by
  * reconfiguring a running server. Each gets its own throwaway worker and client,
@@ -568,7 +568,7 @@ interface BypassResult {
  * Deliberately not a second `LanguageClient`: that one registers the server's
  * commands with VS Code, and a second registration of `basedpyright.createtypestub`
  * throws `command already exists`, failing the probe's `start()` before it asks
- * anything. A bare connection also means the gate answers `workspace/configuration`
+ * anything. A bare connection also means the integration tests answer `workspace/configuration`
  * itself, so mechanism A is tested against a known reply rather than through the
  * settings plumbing that the rest of the suite already exercises.
  */
@@ -577,7 +577,7 @@ async function probeBypass(
 	files: Record<string, string>,
 	analysisConfig: Record<string, unknown>
 ): Promise<BypassResult> {
-	const relay = (m: string) => console.log(`[gate:bypass] ${m}`);
+	const relay = (m: string) => console.log(`[integration:bypass] ${m}`);
 	const workers = startPyrightWorker(engine, { error: relay, warn: relay, info: relay, trace: relay });
 	const connection = createMessageConnection(
 		new BrowserMessageReader(workers.worker),
@@ -598,14 +598,14 @@ async function probeBypass(
 	// `logLevel: 'trace'` makes the resolver name every directory it searched, the
 	// only way to see which root actually answered for a module.
 	connection.onNotification('window/logMessage', ({ message }: any) => {
-		if (/subprocess|microbit|typeshed/i.test(message)) console.log(`[gate:resolve] ${message}`);
+		if (/subprocess|microbit|typeshed/i.test(message)) console.log(`[integration:resolve] ${message}`);
 	});
 
 	connection.listen();
 
 	try {
 		// Bounded: a worker that boots but never answers `initialize` would
-		// otherwise hang the whole gate with no FAIL line and no summary.
+		// otherwise hang the whole run with no FAIL line and no summary.
 		await withTimeout(connection.sendRequest('initialize', {
 			processId: null,
 			rootUri: 'file:///',
@@ -649,7 +649,7 @@ function recordBypass(mechanism: string, { stdlib, own, missing }: BypassResult)
 	const ownResolves = Boolean(own && /def panic/.test(own));
 	// Requires a hover that says `Unknown`, rather than accepting silence. No
 	// answer at all is not evidence of absence, and treating it as a pass is how a
-	// gate goes green on an engine that stopped answering.
+	// run goes green on an engine that stopped answering.
 	const subprocessGone = Boolean(missing && /Unknown/.test(missing) && !/\(class\)|__init__/.test(missing));
 
 	record(`typeshed bypass, ${mechanism}`, replacementLive && ownResolves && subprocessGone,
@@ -674,7 +674,7 @@ async function checkCrashRecovery(api: any, root: vscode.Uri): Promise<void> {
 	const { uri, platform } = await openBench(root);
 
 	before.worker.terminate();
-	console.log('[gate] terminated the foreground worker');
+	console.log('[integration] terminated the foreground worker');
 
 	const answers: boolean[] = [];
 	for (let probe = 0; probe < 2; probe++) answers.push(await api.checkHealth());
@@ -705,7 +705,7 @@ async function checkCrashRecovery(api: any, root: vscode.Uri): Promise<void> {
 async function checkColdActivation(ext: vscode.Extension<any>): Promise<void> {
 	if (ext.isActive) {
 		record('NOTE: cold activation not exercised here', true,
-			'something activated the extension before the gate ran, so there was nothing to wake');
+			'something activated the extension before the integration tests ran, so there was nothing to wake');
 		return;
 	}
 
@@ -742,7 +742,7 @@ async function checkCompetingDetection(): Promise<void> {
 	// `competing.test.ts` covers the reader for it instead.
 
 	// Nothing competing is installed in either harness, so this is the state the
-	// rest of the gate runs in and the reason its hovers are ours alone.
+	// rest of the integration tests run in and the reason its hovers are ours alone.
 	const found = detectEngines({
 		contributes: (key: string) => config.inspect(key)?.defaultValue !== undefined,
 		get: (key: string) => config.get(key),
@@ -1203,12 +1203,12 @@ async function checkWorkspaceFile(client: any, root: vscode.Uri): Promise<void> 
 
 	// Real workspace content, under names the real mirror will never produce, so
 	// this measures the protocol rather than accidentally re-testing the mirror.
-	await seed(client, `${serverRoot}/gate_lib.py`, await read('helper.py'));
+	await seed(client, `${serverRoot}/itest_lib.py`, await read('helper.py'));
 
-	const probeSource = 'from gate_lib import greet\n\ncheck_seeded = greet\n';
-	await seed(client, `${serverRoot}/gate_probe.py`, probeSource);
+	const probeSource = 'from itest_lib import greet\n\ncheck_seeded = greet\n';
+	await seed(client, `${serverRoot}/itest_probe.py`, probeSource);
 
-	const text = await hover(client, `${serverRoot}/gate_probe.py`, probeSource, 'greet', (t) => /name:\s*str/.test(t));
+	const text = await hover(client, `${serverRoot}/itest_probe.py`, probeSource, 'greet', (t) => /name:\s*str/.test(t));
 	record('workspace file: closed sibling module resolves',
 		Boolean(text && /name:\s*str/.test(text) && /->\s*str/.test(text)),
 		`helper.py never opened in an editor. hover: ${oneLine(text)}`);
@@ -1270,7 +1270,7 @@ async function checkDefinition(root: vscode.Uri): Promise<void> {
  * everything still answers, just about an empty module.
  *
  * The close direction is not observable in either harness. Neither
- * `vscode-test-web` nor the desktop gate disposes a text document, so
+ * `vscode-test-web` nor the desktop integration run disposes a text document, so
  * `onDidCloseTextDocument` never fires however the editor is closed (confirmed by
  * waiting on the event after `closeActiveEditor`, on both), and the mirror never
  * sees a close to react to. So the assertion is made only when the event really
@@ -1325,7 +1325,7 @@ function whenClosed(uri: vscode.Uri, timeoutMs: number): Promise<boolean> {
  * a reload. Writes into the bench folder and takes it away again.
  */
 async function checkWatcher(client: any, root: vscode.Uri): Promise<void> {
-	const created = vscode.Uri.joinPath(root, 'gate_created.py');
+	const created = vscode.Uri.joinPath(root, 'itest_created.py');
 	const source = 'def spark() -> int:\n    return 1\n';
 
 	try {
@@ -1337,9 +1337,9 @@ async function checkWatcher(client: any, root: vscode.Uri): Promise<void> {
 	}
 
 	try {
-		const text = await hover(client, `${serverRoot}/gate_created.py`, source, 'spark', (t) => /int/.test(t));
+		const text = await hover(client, `${serverRoot}/itest_created.py`, source, 'spark', (t) => /int/.test(t));
 		record('watcher: a file created after the seed is mirrored', Boolean(text && /int/.test(text)),
-			`created gate_created.py, hover on spark: ${oneLine(text)}`);
+			`created itest_created.py, hover on spark: ${oneLine(text)}`);
 	} finally {
 		await vscode.workspace.fs.delete(created).then(undefined, () => {});
 	}
@@ -1351,7 +1351,7 @@ async function checkWatcher(client: any, root: vscode.Uri): Promise<void> {
  * but only `pyright/createFile` makes a path the resolver can find.
  */
 async function checkOpenFileIsImportable(client: any, root: vscode.Uri): Promise<void> {
-	const created = vscode.Uri.joinPath(root, 'gate_open.py');
+	const created = vscode.Uri.joinPath(root, 'itest_open.py');
 	const source = 'def spark() -> int:\n    return 1\n';
 
 	try {
@@ -1365,11 +1365,11 @@ async function checkOpenFileIsImportable(client: any, root: vscode.Uri): Promise
 		// Opened in an editor, exactly as the Explorer's New File leaves it.
 		await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(created));
 
-		const probe = 'from gate_open import spark\n\ncheck_open = spark\n';
-		await seed(client, `${serverRoot}/gate_probe_open.py`, probe);
-		const text = await hover(client, `${serverRoot}/gate_probe_open.py`, probe, 'spark', (t) => /int/.test(t));
+		const probe = 'from itest_open import spark\n\ncheck_open = spark\n';
+		await seed(client, `${serverRoot}/itest_probe_open.py`, probe);
+		const text = await hover(client, `${serverRoot}/itest_probe_open.py`, probe, 'spark', (t) => /int/.test(t));
 		record('a file open in an editor is importable by others', Boolean(text && /int/.test(text)),
-			`gate_open.py open in an editor, hover on the imported spark: ${oneLine(text)}`);
+			`itest_open.py open in an editor, hover on the imported spark: ${oneLine(text)}`);
 	} finally {
 		await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
 		await vscode.workspace.fs.delete(created).then(undefined, () => {});
@@ -1641,12 +1641,12 @@ function withTimeout<T>(work: Promise<T>, ms: number, what: string): Promise<T> 
 }
 
 function summarise(): void {
-	console.log('\n[gate] ==== summary ====');
+	console.log('\n[integration] ==== summary ====');
 	for (const { name, ok, detail } of results) {
-		console.log(`[gate] ${ok ? 'PASS' : 'FAIL'}  ${name}`);
-		console.log(`[gate]       ${detail}`);
+		console.log(`[integration] ${ok ? 'PASS' : 'FAIL'}  ${name}`);
+		console.log(`[integration]       ${detail}`);
 	}
 	const fatal = results.filter((r) => !r.ok);
-	if (fatal.length) throw new Error(`gate failed: ${fatal.map((r) => r.name).join('; ')}`);
-	console.log('[gate] GATE PASSED');
+	if (fatal.length) throw new Error(`integration tests failed: ${fatal.map((r) => r.name).join('; ')}`);
+	console.log('[integration] INTEGRATION TESTS PASSED');
 }

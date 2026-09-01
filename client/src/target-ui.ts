@@ -120,7 +120,7 @@ async function selectTarget(targets: Targets): Promise<void> {
 	);
 
 	const picker = window.createQuickPick<BoardItem>();
-	picker.title = 'Select the board to analyse against';
+	picker.title = 'Select the board to analyse for';
 	picker.placeholder = 'Search by board name, or by the id a project commits to its settings';
 	// The description holds the id and firmware release, both worth searching.
 	picker.matchOnDescription = true;

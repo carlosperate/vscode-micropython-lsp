@@ -16,7 +16,7 @@
 		"build:integration": "esbuild test/integration/index.ts --bundle --outfile=test/integration/dist/index.js --format=cjs --platform=browser --external:vscode --log-level=warning",
 		"test": "vitest run --config config/vitest.config.ts",
 		"test:integration": "npm run build && npm run build:integration && vscode-test-web --headless --extensionDevelopmentPath=. --extensionTestsPath=./test/integration/dist/index.js ./test/workspace",
-		"test:integration:desktop": "npm run build && npm run build:integration && node config/desktop.mjs --gate",
+		"test:integration:desktop": "npm run build && npm run build:integration && node config/desktop.mjs --integration",
 		"test:watch": "vitest --config config/vitest.config.ts",
 		"stubs": "node stubs/assemble.mjs",
 		"stubs:fetch": "node stubs/fetch.mjs",

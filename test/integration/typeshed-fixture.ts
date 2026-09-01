@@ -1,5 +1,5 @@
 /**
- * A replacement typeshed root for the typeshed bypass gate.
+ * A replacement typeshed root for the typeshed bypass check.
  *
  * The question is only whether a *different* root displaces the embedded one, so
  * this ships the smallest stdlib that still lets `import sys` resolve, and no
@@ -7,7 +7,7 @@
  * cannot resolve, whatever `VERSIONS` says.
  *
  * It cannot be one file. Point the engine at a root without `builtins.pyi` and
- * nothing resolves, `sys` included, so the gate would report a bypass that is
+ * nothing resolves, `sys` included, so the check would report a bypass that is
  * really a total failure. These stubs are deliberately thin, not realistic: the
  * shipped `micropython-stdlib-stubs` are the real payload.
  */
@@ -91,7 +91,7 @@ const VERSIONS = `builtins: 3.0-
 sys: 3.0-
 `;
 
-/** The gate's own module, to prove the root's non-stdlib files resolve too. */
+/** The check's own module, to prove the root's non-stdlib files resolve too. */
 const MICROBIT = `
 def panic(n: int) -> None: ...
 def sleep(ms: int) -> None: ...
@@ -99,7 +99,7 @@ def sleep(ms: int) -> None: ...
 
 /**
  * Keyed on VFS paths, the shape `initializationOptions.files` takes.
- * `subprocess` is the omission the gate asserts on.
+ * `subprocess` is the omission the check asserts on.
  */
 export function replacementTypeshed(root: string): Record<string, string> {
 	return {
@@ -117,7 +117,7 @@ export function replacementTypeshed(root: string): Record<string, string> {
  * **Hover the attribute, never a variable assigned from it.** `check = sys.platform`
  * then hovering `check` reports `str` under *both* typesheds, because the embedded
  * stub's `LiteralString` widens on assignment. That reading makes a total failure
- * look like a clean bypass, and it is how the first version of this gate reported
+ * look like a clean bypass, and it is how the first version of this check reported
  * a result it had not measured.
  *
  * `microbit` is the decisive one: it exists only in the replacement root, so it
