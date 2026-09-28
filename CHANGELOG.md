@@ -1,5 +1,10 @@
 # Release Notes
 
+## v0.4.1 - Unreleased
+
+- Fix issue showing images in VS Code marketplace on vscode.dev
+- Testing improvements
+
 ## v0.4.0 - 2026-08-27
 
 - Automatically detect if other Python extensions are also checking the project

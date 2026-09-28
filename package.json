@@ -18,6 +18,7 @@
 		"test:integration": "npm run build && npm run build:integration && vscode-test-web --headless --extensionDevelopmentPath=. --extensionTestsPath=./test/integration/dist/index.js ./test/workspace",
 		"test:integration:desktop": "npm run build && npm run build:integration && node config/desktop.mjs --integration",
 		"test:watch": "vitest --config config/vitest.config.ts",
+		"test:all": "npm run typecheck && npm run build && npm test && npm run test:integration && npm run test:integration:desktop",
 		"stubs": "node stubs/assemble.mjs",
 		"stubs:fetch": "node stubs/fetch.mjs",
 		"stubs:check": "node stubs/check.mjs",

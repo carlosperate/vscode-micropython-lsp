@@ -166,5 +166,11 @@ if (integration) {
 		// Activation is onLanguage:python, so the folder on its own starts nothing.
 		path.join(bench, 'main.py'),
 	];
-	spawn(executable, args, { stdio: 'inherit' }).on('exit', (status) => process.exit(status ?? 0));
+	/**
+	 * Exit as the child did. A signal death carries no status, so reporting 0 there would call a
+	 * crash a clean run, and 128 plus the signal is what a shell reports: SIGSEGV reads as 139.
+	 */
+	const exitAs = (status, signal) => process.exit(signal ? 128 + (os.constants.signals[signal] ?? 0) : (status ?? 0));
+
+	spawn(executable, args, { stdio: 'inherit' }).on('exit', exitAs);
 }

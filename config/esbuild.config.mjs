@@ -126,10 +126,9 @@ function assetFiles() {
 		throw new Error('assets/icon.png is missing. Run `npm run build:icon` in micropython-lsp/ first.');
 	}
 
-	// Existence is not currency. Our own `build` script runs `npm run stubs`
-	// first, but a host project builds this by importing `getBuildTargets()`
-	// directly and skips that half, so an edited catalogue would otherwise be
-	// copied from the previous run and ship a board list nobody asked for.
+	// Existence is not currency. `npm run build` runs `npm run stubs` first, but a
+	// direct `getBuildTargets()` caller (the bundle tests) skips that, so an edited
+	// catalogue would otherwise be copied from the previous run.
 	const catalogue = statSync(path.join(STUBS, 'catalogue.json')).mtimeMs;
 	const edited = STUB_SOURCES.filter((source) => statSync(source).mtimeMs > catalogue);
 	if (edited.length) {
